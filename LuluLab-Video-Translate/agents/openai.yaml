@@ -1,0 +1,4 @@
+interface:
+  display_name: "LuluLab Video Translate"
+  short_description: "Translate and dub videos with LuluLab"
+  default_prompt: "Use $LuluLab-Video-Translate to translate and dub this video through LuluLab."

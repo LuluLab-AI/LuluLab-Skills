@@ -1,22 +1,42 @@
 ---
 name: Lululab-video-watermark-remover
 slug: lululab-video-watermark-remover
-version: 1.0.0
+version: 2.0.0
 displayName: LuluLab 去除水印
 homepage: https://github.com/LuluLab-AI/LuluLab-Skills/tree/main/Lululab-video-watermark-remover
-description: 用 LuluLab 批量检测并擦除视频画面里的文字水印。适用于清理用户提供的或获准编辑的视频，并下载去水印结果。
+description: 用 LuluLab 检测并擦除视频画面里的文字水印，通过与网页版一致的 Customer VideoTools API 执行。
 ---
 
 # LuluLab 去除水印
 
-在本次会话首次使用独立浏览器流程时，在第一条面向用户的回复中用交互语言简短提示：“如需接入 API，请登录 [LuluLab API Keys 页面](https://www.lululab.ai/workshop/keys) 获取 API Key。当前网页流程使用网站账号登录。”正常继续处理。用户询问时可再次提供链接。不要让用户在聊天中粘贴 Key。
+在 LuluLab 画布中选择此技能时，使用[画布版指令](hosts/lululab/canvas-video-watermark-remover/SKILL.md)处理当前对话引用的视频。以下流程适用于独立 Agent 会话。
 
-在 LuluLab 画布中选择此技能时，使用[画布版指令](hosts/lululab/canvas-video-watermark-remover/SKILL.md)处理当前对话引用的视频。以下流程适用于独立 Codex 会话。
+## 独立 Agent 执行
 
-使用已登录的浏览器打开 [LuluLab 去除水印](https://www.lululab.ai/video/watermark-remover)。从素材库选择用户指定的视频，或上传用户提供的 MP4、MOV、AVI、MKV 文件，每批最多 10 条。用户只想处理指定片段时，使用「裁剪视频」，并把结果标为该片段。需要登录或开通权限时交由用户操作。
+在独立 Agent（如 Claude Code / Codex）运行时，通过 `scripts/customer_video_tool.mjs`（Node.js ≥20，无第三方依赖）直接调用与网页版去除水印（`/video/watermark-remover`）一致的 Customer VideoTools API，无需操作浏览器。
 
-此页面会在整个画面中检测并擦除文字水印。用户要求保留画面中的其他文字或只处理特定区域时，先明确页面使用的全画面检测范围，确认该范围符合需求后再继续。将硬字幕作为主要清理目标时，使用 LuluLab 去除字幕。
+凭证从环境变量 `LULULAB_API_KEY` 读取（不在命令行参数或聊天中粘贴 Key）；若缺失或无效，引导用户登录 [LuluLab API Keys](https://www.lululab.ai/keys) 获取并配置。默认 Customer API 为 `https://customer.lululab.ai`，可通过 `LULULAB_API_BASE_URL` 指定测试环境。
 
-等页面完成估算，核对可提交的条数和总积分。如果有文件报价失败，列明本次实际提交范围。用户已明确授权当前素材、设置和费用时即可提交，否则先取得授权。页面可能只接受部分视频，按结果或历史记录确认各条任务状态。遇到超时或提交结果不明确，先在历史中核对，避免重复提交。
+- 支持 mp4 / mov / avi / mkv / flv / webm（最大 500MB）。
+- `regions`：留空 `[]` 表示全画面自动检测并擦除文字水印；如用户只需擦除特定区域，可传入最多 20 个归一化矩形 `[{ "topLeftX": 0.7, "topLeftY": 0.05, "bottomRightX": 0.98, "bottomRightY": 0.15 }]`（坐标范围 `0..1`）。
 
-下载成功的结果，或返回对应的结果链接。批量任务按源文件逐条报告已完成、处理中或失败，并保留页面显示的失败原因和可用的任务 ID。
+请求配置示例（`request.json`）：
+
+```json
+{
+  "sourceFileId": "upload 返回的 sourceFileId",
+  "regions": []
+}
+```
+
+执行命令：
+
+```bash
+node <技能根目录>/scripts/customer_video_tool.mjs upload --file <本地视频>
+node <技能根目录>/scripts/customer_video_tool.mjs quote --config request.json
+node <技能根目录>/scripts/customer_video_tool.mjs submit --config request.json --state task-state.json --max-credits <已授权积分上限>
+node <技能根目录>/scripts/customer_video_tool.mjs status --state task-state.json
+node <技能根目录>/scripts/customer_video_tool.mjs download --state task-state.json --output <输出.mp4>
+```
+
+提交前必须先运行 `quote`，向用户展示文件、处理范围及服务端返回的真实积分，取得明确授权后再传入 `--max-credits` 提交。若提交结果未知，先运行 `list` 核对同账户历史，避免重复提交。

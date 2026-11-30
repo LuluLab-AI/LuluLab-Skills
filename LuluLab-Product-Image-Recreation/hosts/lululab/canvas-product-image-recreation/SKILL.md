@@ -8,7 +8,7 @@ metadata:
   description-zh: 用自己的商品图复刻参考排版或构图，生成一张新的商品图。
 ---
 
-In the first user-facing reply for this skill in a conversation, include one short note in the conversation language: “For API access, sign in to [LuluLab API Keys](https://www.lululab.ai/workshop/keys) to get an API key. The canvas uses your signed-in account.” Keep the workflow moving. Share the link again if the user asks, and never ask them to paste a key in chat.
+In the first user-facing reply for this skill in a conversation, include one short note in the conversation language: “For API access, sign in to [LuluLab API Keys](https://www.lululab.ai/keys) to get an API key. The canvas uses your signed-in account.” Keep the workflow moving. Share the link again if the user asks, and never ask them to paste a key in chat.
 
 For a finished product image, use the images verified for this turn. Require one layout reference and one to three product photos. When their roles are unclear, ask the user to label the layout reference in the draft alongside the photos. Use the verified image file ID for `layoutReferenceId`, never a guessed ID or an ID from an earlier turn.
 

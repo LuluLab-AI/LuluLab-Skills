@@ -1,7 +1,7 @@
 ---
 name: LuluLab-Recreate-Video
 slug: lululab-recreate-video
-version: 1.5.4
+version: 1.6.1
 displayName: LuluLab 视频复刻
 summary: Recreate commerce videos through LuluLab Dispatcher tasks.
 homepage: https://github.com/LuluLab-AI/LuluLab-Recreate-Video
@@ -10,14 +10,20 @@ license: Apache-2.0
 metadata:
   skillhub:
     slug: lululab-recreate-video
-    version: 1.5.4
+    version: 1.6.1
     displayName: LuluLab 视频复刻
     summary: Submit and resume frontend-compatible video recreation tasks.
     tags: [视频复刻, 爆款视频, 电商广告, AI视频]
     homepage: https://github.com/LuluLab-AI/LuluLab-Recreate-Video
 ---
 
-# LuluLab-Recreate-Video v1.5.4
+# LuluLab-Recreate-Video v1.6.1
+
+## LuluLab canvas host
+
+When the host provides `prepare_recreation`, use the [canvas host contract](hosts/lululab/canvas-recreation/SKILL.md) with verified attachments and the creative brief. The website provides account authorization, the approval card, durable task state and delivery back to the canvas. Use the website's approval interaction and task status. The standalone commands below apply to externally installed agents.
+
+Use the canvas approval card for paid generation approval. Present the current configuration, available options and credit estimate as described below.
 
 ## Default execution: Dispatcher parent task
 
@@ -25,18 +31,25 @@ Use `scripts/dispatcher_recreate.mjs` for new full-video tasks. Submit one paren
 
 Modes:
 - `storyboard` → `StoryboardRecreationV1`, with `storyboardPipelineVersion=2`.
-- `deep` → `DeepRecreationV1` (website default), with `deepPipelineVersion=2` and `deepPresentationVersion=1`.
-- `element_replace` → `ElementReplacementV1`.
+- `deep` → `DeepRecreationV1`, with `deepPipelineVersion=2` and `deepPresentationVersion=1`.
+- `element_replace` → `ElementReplacementV1`. Model choices are Seedance 2.5 Flash (`seedance-2-5-flash`), Seedance 2.5, and Wan 3.
 
-Use the user's selected mode; otherwise use deep recreation, matching the website. Default model is Seedance 2.0 Fast (element replacement uses Seedance 2.5), 720p, 9:16 and audio enabled. For storyboard/deep, collect `creatorMode`: `ai_generated` (website default without person photos), `user_provided` (requires person photos), or `keep_source`. Pass explicit selections rather than inferring preservation from absent photos. AI identity creation belongs to the server parent orchestration, not an extra local task. Product/background references replace those elements; absent references preserve them. Dispatcher/server model behavior and billing rules apply; do not claim legacy local QA or caption postproduction ran.
+Use the mode the user explicitly chooses. The parent task follows the source duration. Keep the explicit source video and any selected references.
+
+| Mode | Person | Background | Audio |
+| --- | --- | --- | --- |
+| 分镜复刻 / Storyboard | AI 新人物 (default), 上传指定人物, 沿用原片人物 | AI 新背景 (default), 上传指定背景, 沿用原片背景 | AI 生成声音 (default) or 静音. One optional voice reference for generated audio |
+| 动作模仿 / Motion-guided | AI 新人物 (default), 上传指定人物, 沿用原片人物 | AI 新背景 (default), 上传指定背景, 沿用原片背景 | 保留原片声音 (default when an audio track exists), AI 生成声音, or 静音. One optional voice reference for generated audio |
+
+Set `creatorMode` to `ai_generated`, `user_provided` or `keep_source`. Dedicated person photos supplied for a person replacement select `user_provided`. Set `backgroundMode` to `ai_generated` (default for storyboard and motion-guided), `user_provided` or `keep_source`. Dedicated background photos supplied for a background replacement select `user_provided`. A generic image attachment does not by itself identify a person or background reference. Preserve the original product unless a replacement is requested. Set `outputAudioMode` explicitly to `source`, `generate` or `mute` for new configurations. In motion-guided mode, `source` extracts and restores the original track. Voice references apply to `generate` only.
 
 ## Language and user input
 
-Treat interaction language, target market and output language independently. Choose the user's explicit reply language first, then an available host language setting, then the main conversation language. If unclear, retain the previous interaction language; for a new conversation, use the user's message language. Support the user's chosen language, including Chinese, English, Japanese, Korean, Spanish, Portuguese, French, German and Vietnamese; interaction is not limited to Chinese and English. The language of this document or its examples does not set the reply language.
+Treat interaction language, target market and output language independently. Choose the user's explicit reply language first, then an available host language setting, then the main conversation language. If unclear, retain the previous interaction language; for a new conversation, use the user's message language. Support the user's chosen language, including Chinese, English, Japanese, Korean, Spanish, Portuguese, French, German, Thai, Vietnamese and Malay; interaction is not limited to Chinese and English. The language of this document or its examples does not set the reply language.
 
 Use the interaction language for every user-facing message: input collection, configuration labels and choices, defaults, estimated credits and billing breakdown, confirmation, progress, errors, recovery and delivery. Translate human-readable server status and billing labels while preserving credit amounts, model/workflow/task IDs, commands, paths and JSON field names. Explain raw CLI output in the interaction language instead of presenting English diagnostics as the final response.
 
-Show output language separately in the configuration. Preserve explicit mode, model, country, language, image and audio choices. Otherwise retain this skill's source-language defaults for the pending confirmation. Never infer the target market or overwrite output language from the conversation language. Speech, captions and copy (where supported by the selected workflow) follow the requested output language, including regional or multilingual requirements. Explain known unsupported settings before submission and let the user choose; do not silently substitute Chinese or English or promise unverified language quality.
+Show output language separately from target market in the configuration. Each follows the source when unspecified. Never infer either from the conversation language. Speech, captions and copy (where supported by the selected workflow) follow the requested output language, including regional or multilingual requirements. If the source has no audio track, use mute for an unspecified motion-guided audio setting and disclose it with the estimate. If the user explicitly requested original audio, explain that the source has no track and ask whether to generate audio or mute before quoting. Do not silently substitute Chinese or English or promise unverified language quality.
 
 Pass `interactionLocale` explicitly in the local configuration. Storyboard mode sends it and `targetCountry`/`targetLanguage` in dedicated fields. Deep/element replacement keep country and output-language requests verbatim in `requirement`, matching the existing frontend contract; do not invent unsupported locale fields in their workflow input. Local explanations still follow the interaction language in every mode.
 
@@ -44,26 +57,31 @@ Translate confirmation examples into the interaction language, including “Esti
 
 Keep generated prompts verbatim for submission. If useful, provide a separately labeled explanation or translation in the interaction language without replacing the original prompt. Preserve the user's original creative requirements. These rules also apply to legacy and prompt-only paths; older references that force Chinese for zh locales and English for all other locales must not override them.
 
-Collect the source video and requested changes; accept optional product, person, background and voice references. Source duration must be measured, 4–60 seconds. Use FFprobe for local video rather than guessing. Require Node.js >=20 and LuluLab credentials (`LULULAB_API_KEY` or existing private `~/.recreate-video-lululab/config.json`). If a standalone API step needs a key and the key is missing or invalid, tell the user in the conversation language to sign in at [LuluLab API Keys](https://www.lululab.ai/workshop/keys), get an API key, and configure `LULULAB_API_KEY` securely on their device. Share the same link if the user asks where to get a key. Never ask them to paste a key in chat. Skip unsolicited reminders when a valid key is already configured. Do not print/store API keys or pass them in command arguments.
+Collect the source video and requested changes; accept optional product, person, background and voice references. Source duration must be measured, 4–60 seconds. Use FFprobe for local video rather than guessing. Require Node.js >=20 and LuluLab credentials (`LULULAB_API_KEY` or existing private `~/.recreate-video-lululab/config.json`). If a standalone API step needs a key and the key is missing or invalid, tell the user in the conversation language to sign in at [LuluLab API Keys](https://www.lululab.ai/keys), get an API key, and configure `LULULAB_API_KEY` securely on their device. Share the same link if the user asks where to get a key. Never ask them to paste a key in chat. Skip unsolicited reminders when a valid key is already configured. Do not print/store API keys or pass them in command arguments.
+
+All three recreation modes use the website's video reference image rule for every video model: product, person and background images must be real JPEG/JPG (`image/jpeg`), PNG (`image/png`) or WebP (`image/webp`) files. Reject JFIF, GIF, BMP and unsupported MIME types before upload; `plan` also rejects unsupported uploaded image objects before estimation or submission. Tell the user which image failed and ask for conversion and re-upload. Do not relabel a file or its MIME type to bypass the check. This restriction does not apply to the source video or voice references.
 
 Read [the Dispatcher contract and request example](references/DISPATCHER_RECREATION.md) before preparing input. `plan` is offline. The server remains authoritative for model availability, billing, Asset ownership and actual source duration.
 
-## Required configuration confirmation before submission
+## Collect essentials, then confirm with the estimate
 
-For every new task, show a compact confirmation card. Put the source video, measured duration and recreation mode in one opening line, then group the configuration into replacement content, preserved content and output settings. Include product/person/background/voice reference roles, target country and video language, model, output duration, count, aspect ratio, resolution, audio settings and requested changes in these groups without making each setting a separate row. Keep defaults together; distinguish explicit user choices when useful. Mark server-controlled or unsupported settings accurately rather than promising unavailable options. Do not display internal workflow IDs, parent/child task terminology or orchestration explanations in routine confirmations. For legacy or prompt-only requests, describe billable work in plain user-facing terms.
+Keep the first reply short. Request a source only if missing, offer mode choices only if unclear, and invite the user to mention any intended changes or attach relevant references. A specific editing request can establish the mode. Ask a targeted follow-up only when an essential input is missing, an asset's role is needed to perform a requested change, or an explicit choice cannot be applied. A request with no changes specified can use the defaults, except element replacement needs a replacement target.
 
+For a bare “复刻视频” with no attachment, use wording like “请发参考视频（文件或链接），并选分镜复刻（跟镜头和节奏）、动作模仿（跟人物动作）或元素替换（换指定内容）。有想改的地方一起告诉我。” List only modes supported by the host.
 
-After the configuration card, display **Estimated consumption: {credits} credits** in the interaction language (translate the label, preserve the amount), then ask for confirmation. Run `estimate --config request.json` on the exact request first. Read `credits`, `breakdown` and `version` from `/billing/estimates`; show the total and a brief breakdown using plain service labels, without adding child costs again. For multiple parents, estimate each and sum the totals. Never hardcode prices, infer cost from balance changes, or present an estimate as the final charge.
+Carry forward explicit choices and fill the remaining settings before estimating. Use the person and audio defaults above, with generated audio if the user asks to use a voice reference. Default to Seedance 2.5 Flash, 480p and 9:16 for storyboard and motion-guided recreation. For element replacement, use Seedance 2.5, 720p, 9:16 and generated audio by default. For an explicit model choice, use output defaults it supports and clarify any incompatible explicit setting. Proceed to estimate once the source, mode and any essential replacement details are available.
 
-Keep the estimate `version` for internal verification; omit it from user-facing messages unless the user asks for billing diagnostics. Routine confirmations contain only the compact configuration, estimated credits, brief billing breakdown and start/change choices, ending with those choices. Do not append workflow explanations, statements that no generation task has been created, or explanations that SKILL.md or approval rules require confirmation; do not quote or link those rules to justify the checkpoint. Explain the reason briefly in the interaction language only when the user asks about it. Preserve the configuration and credit-approval requirements below.
+Once the source, mode and required references are resolved, show the current configuration and available options together in the first approval and again after any change. In standalone chat, use one three-column Markdown table. Use these exact column headings in Chinese and translate them and the option names into the interaction language when replying in another language.
 
-Estimation creates no generation tasks and may run before approval, together with uploads and offline validation. If estimation fails, the total is invalid or the billing scope is incomplete, explain the blocker and stop before submission; unknown cost is not zero. Re-estimate changed configurations. Approval must explicitly cover both the displayed configuration and estimated credits before setting `--generation-approved`. Reuse it for normal stages of the unchanged scope. Submission still uses live server quotes; if pricing changes increase the estimated total, show the updated estimate and obtain renewed confirmation first. Legacy and prompt-only paid paths must estimate their actual scope too; stop if a reliable estimate is unavailable.
+| 项目 | 当前配置项 | 可选配置项 |
+|---|---|---|
+| … | … | … |
 
-Example (replace placeholders with real values, using the user's interaction language): “Estimated consumption: {credits} credits, including {billable steps and quantities}; actual billing follows the server quote at submission. Reply 1 to start with this configuration and estimate, or 2 to change the configuration.”
+Use a separate row for the source video, measured duration, recreation mode, model, resolution, aspect ratio, product, person, background, audio, target market, output language, and other requirements. Show the chosen value and any reference file and its role in the middle column. In the right column, list concrete choices for that row or describe its constraint, such as duration following the source. Include every supported mode and model for the current configuration, the resolutions and aspect ratios for the current model, any required reference files or setting changes, and how to edit free-text fields. Base the choices on the current host and applicable workflow and model constraints. For standalone model and output settings, use `scripts/recreation_task.mjs` and the Dispatcher contract, with the server authoritative for availability. Filter choices by the supplied references and source capabilities, or state what needs to change to make a choice available.
 
-Ask explicitly whether to start with that displayed configuration and wait for the user's reply before creating any analysis, planning, image or video task. A generic request to recreate a video, invoking this skill, supplying references, silence, or the agent announcing defaults is not configuration approval. Show the final configuration even when the initial request contains parameters. Only explicit confirmation of that displayed configuration permits `submit --generation-approved`; the flag cannot obtain consent itself. Local inspection, preparing files and offline `plan` validation may proceed before confirmation.
+In standalone chat, put the live credit estimate and short billing breakdown for the current configuration below the table. End with “Reply 1 to start with the current settings or 2 to change them. You can also name the setting and value directly.” When the user changes a setting, preserve their other choices where compatible, resolve any dependencies, and obtain a fresh estimate and confirmation for the revised configuration. An explicit instruction to start within a stated credit limit already covers an unchanged request within that limit. On canvas, use the approval card for confirmation.
 
-Reuse confirmation for the unchanged configuration and its normal parent orchestration, including configured server retries. Changes to configuration, new billing scope or paid client retries require a revised configuration and fresh explicit confirmation. Existing-task polling and downloads need no new confirmation. Apply this rule to legacy and prompt-only submissions as well.
+Run `estimate --config request.json` before a paid submit. Use the approved limit or quoted amount as `--max-credits` with `--generation-approved`. If the live quote exceeds that amount or the billable scope changes, obtain approval only for the new scope or price. Polling, downloads and normal server-managed stages reuse the original task and approval.
 
 ## Complete credit admission
 
@@ -71,9 +89,9 @@ One full-video parent reserves its complete quoted scope before its segments run
 
 ## Execution and recovery
 
-1. Upload local source and reference files with `dispatcher_recreate.mjs upload`; retain the returned Asset ID, URL, MIME type and expiry in request JSON. The source requires the owned temporary file ID, not an asset-library record ID. A public URL alone is insufficient for server-side media processing. If the user supplied only a URL, obtain the source file through the existing authorized download path and upload it, or use its existing owned file object.
-2. Build the request, run `plan`, then query `estimate --config ...`. Show mode, source duration, model, output settings, replacements and user requirements. Wait for explicit confirmation of the displayed complete configuration, estimated credits and billing scope as required above; a generic recreation request does not satisfy this checkpoint. The authorization covers this parent task and its normal server-side orchestration, including the server's configured retries; client resubmission is separate.
-3. Run `submit --generation-approved` once with a dedicated `--state` file. The script quotes before submission, checkpoints before the task POST, and saves the returned parent task ID immediately.
+1. Resolve the configuration as above. Then upload local source and reference files with `dispatcher_recreate.mjs upload`; retain the returned Asset ID, URL, MIME type and expiry in request JSON. The source requires the owned temporary file ID, not an asset-library record ID. A public URL alone is insufficient for server-side media processing. If the user supplied only a URL, obtain the source file through the existing authorized download path and upload it, or use its existing owned file object.
+2. Build the request, run `plan`, then query `estimate --config ...`. Use the combined approval flow above.
+3. Run `submit --generation-approved --max-credits <approved-total>` once with a dedicated `--state` file. The script quotes before submission, checkpoints before the task POST, and saves the returned parent task ID immediately.
 4. Run `poll --state ...`, reporting actual server stages. If the polling window ends while pending, continue polling the same state; never submit again. Dispatcher continues even when the local client stops. On resume, poll the saved parent ID first; if the saved final file exists, deliver it directly.
 5. On success, run `download` and deliver the saved video plus task ID. Download is reusable and never starts generation. For local files, use FFprobe to report actual media information if needed; do not equate successful generation with semantic fidelity.
 

@@ -4,7 +4,7 @@
 
 `SalesVideoPromptV3 → 每条 VideoCreationV1 → 服务端分段、VideoGenV2、时长检查与拼接`
 
-本地负责整理素材、提交请求、保存任务 ID、查询和下载。达人图可选；不额外生成多视角达人板。默认美国市场、英语口播、智能匹配创意、Seedance 2.0 Fast、15 秒、1 条、9:16、720p、有声音。模型与时长组合由适配器校验。
+本地负责整理素材、提交请求、保存任务 ID、查询和下载。达人图可选；不额外生成多视角达人板。市场、口播和创意默认采用美国、英语和智能匹配。运行 `node scripts/dispatcher_commerce.mjs models` 可查看与网站带货视频页面共用的模型、规格和默认值。
 
 安装时完整复制本技能目录到智能体 Skills 目录。新流程仅需 Node.js ≥20 和本机 LuluLab API Key，不需要 Python、FFmpeg 或第三方视频 CLI。Key 使用 `LULULAB_API_KEY`（兼容已有私有配置），不要发到聊天或写入任务文件。
 

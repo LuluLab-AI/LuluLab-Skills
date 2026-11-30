@@ -1,24 +1,46 @@
 ---
 name: Lululab-video-enhance
 slug: lululab-video-enhance
-version: 1.0.0
+version: 2.0.0
 displayName: LuluLab 提升画质
 homepage: https://github.com/LuluLab-AI/LuluLab-Skills/tree/main/Lululab-video-enhance
-description: 用 LuluLab 提升已有视频的分辨率和清晰度，按需补帧到 30 或 60 FPS。适用于视频超分、画质修复或输出更高清版本的请求。
+description: 用 LuluLab 提升已有视频的分辨率和清晰度，按需补帧到 30 或 60 FPS，通过与网页版一致的 Customer VideoTools API 执行。
 ---
 
 # LuluLab 提升画质
 
-在本次会话首次使用独立浏览器流程时，在第一条面向用户的回复中用交互语言简短提示：“如需接入 API，请登录 [LuluLab API Keys 页面](https://www.lululab.ai/workshop/keys) 获取 API Key。当前网页流程使用网站账号登录。”正常继续处理。用户询问时可再次提供链接。不要让用户在聊天中粘贴 Key。
+在 LuluLab 画布中选择此技能时，使用[画布版指令](hosts/lululab/canvas-video-enhance/SKILL.md)处理当前对话引用的视频。以下流程适用于独立 Agent 会话。
 
-在 LuluLab 画布中选择此技能时，使用[画布版指令](hosts/lululab/canvas-video-enhance/SKILL.md)处理当前对话引用的视频。以下流程适用于独立 Codex 会话。
+## 独立 Agent 执行
 
-使用已登录的浏览器打开 [LuluLab 提升画质](https://www.lululab.ai/video/tools/enhance)。每次通过「添加素材」选择或上传一条用户指定的视频。输入时长须大于 0 秒且不超过 60 秒。用户提供较长素材时，确认要处理的时间范围并准备该片段，再上传并报价。需要登录时交由用户操作。
+在独立 Agent（如 Claude Code / Codex）运行时，通过 `scripts/customer_video_tool.mjs`（Node.js ≥20，无第三方依赖）直接调用与网页版提升画质（`/video/tools/enhance`）一致的 Customer VideoTools API，无需操作浏览器。
 
-- 版本可选「标准版」「大模型版」「专业版」。没有指定版本时使用标准版。
-- 目标分辨率可选 720P、1080P、2K、4K，所选档位须高于源视频短边。没有指定分辨率时，使用高于短边的最低可用档位，并在报价时告知用户。
-- 补帧可选 30 或 60 FPS。明确需要 60 FPS 时选择 60，其余情况使用页面默认值。
+凭证从环境变量 `LULULAB_API_KEY` 读取（不在命令行参数或聊天中粘贴 Key）；若缺失或无效，引导用户登录 [LuluLab API Keys](https://www.lululab.ai/keys) 获取并配置。默认 Customer API 为 `https://customer.lululab.ai`，可通过 `LULULAB_API_BASE_URL` 指定测试环境。
 
-等待页面根据实际文件、版本、分辨率和帧率给出积分预估。汇报这些设置及预计积分。用户已明确授权当前素材、设置和费用时即可点「开始提升」，否则先取得授权。设置变化后使用更新的预估。
+- 输入视频时长须大于 0 秒且不超过 60 秒（支持 mp4 / mov / avi / mkv / flv / webm，最大 500MB）。
+- `version`：`standard`（标准版，默认）、`generative`（大模型版）、`professional`（专业版）。
+- `resolution`：`720p`、`1080p`（默认）、`2k`、`4k`（须高于源视频短边）。
+- `fps`：`30`（默认）或 `60`。
 
-从「最近任务」追踪原任务，超时或结果未知时先核对记录，避免重复提交。结果完成并可下载后交付视频或结果链接；如果仍在处理或失败，返回实际状态、可用的任务 ID 和页面显示的原因。
+请求配置示例（`request.json`）：
+
+```json
+{
+  "sourceFileId": "upload 返回的 sourceFileId",
+  "version": "standard",
+  "resolution": "1080p",
+  "fps": 30
+}
+```
+
+执行命令：
+
+```bash
+node <技能根目录>/scripts/customer_video_tool.mjs upload --file <本地视频>
+node <技能根目录>/scripts/customer_video_tool.mjs quote --config request.json
+node <技能根目录>/scripts/customer_video_tool.mjs submit --config request.json --state task-state.json --max-credits <已授权积分上限>
+node <技能根目录>/scripts/customer_video_tool.mjs status --state task-state.json
+node <技能根目录>/scripts/customer_video_tool.mjs download --state task-state.json --output <输出.mp4>
+```
+
+提交前必须先运行 `quote`，向用户展示版本、目标分辨率、帧率及服务端返回的真实积分，取得明确授权后再传入 `--max-credits` 提交。若提交结果未知，先运行 `list` 核对同账户历史，避免重复提交。

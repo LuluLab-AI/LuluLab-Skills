@@ -1,23 +1,43 @@
 ---
 name: LuluLab-Product-Video
 slug: lululab-product-video
-version: 9.2.4
+version: 9.2.8
 displayName: LuluLab 批量带货视频
 summary: Create product sales videos with LuluLab Customer and Dispatcher workflows.
 homepage: https://github.com/LuluLab-AI/LuluLab-Product-Video
 description: 根据商品图生成带货视频，通过与前端一致的 SalesVideoPromptV3 和 VideoCreationV1 调度器任务完成策划、分段生成与拼接。
 metadata:
-  version: "9.2.4"
+  version: "9.2.8"
 license: GPL-3.0-only
 ---
 
 # LuluLab 带货视频
 
-新任务与前端带货视频保持一致：`SalesVideoPromptV3 → VideoCreationV1`。本地只上传素材、提交策划、读取完整脚本、提交每条视频的父任务及查询下载。调度器负责分段、视频生成和拼接，不再由 skill 逐段调用 VideoGenV2 或本地 FFmpeg。CLI 是 Customer/Dispatcher API 的传输工具，不能直连 n8n 或绕过调度器。
+在 LuluLab 画布运行时，遵循「画布执行」。在独立 Agent 运行时，遵循「独立 Agent 执行」。
 
-默认 Seedance 2.0 Fast、15 秒、1 条、9:16、720p、生成声音；数量支持前端的 1～20 条，时长 4～60 秒（受模型能力限制）。创意类型 `auto`（智能匹配）、`productPitch`（口播带货）、`storyDrivenAd`（剧情带货）、`lifestyleSeeding`（场景种草）。模型和尺寸支持范围由适配器校验，不能静默替换用户选择。前端长视频由 VideoCreationV1 拆分。
+## Shared rules
 
-达人与前端一致：可提供达人参考图，未提供则由脚本策划处理，不再额外生成本地多视角达人板。需要特定人物或风格时原样放入 creativeRequirement。产品图在前，达人图在后，策划和视频使用相同顺序。
+Product sales videos always use `SalesVideoPromptV3 → VideoCreationV1`. The planner produces the complete video prompt, and the dispatcher segments, generates, and stitches each video.
+
+Inspect visible product facts from the supplied product photos. Ask for product photos if none are provided. Only use pricing, discounts, efficacy, or certification claims that are supplied by the user or visibly supported by the assets. Place product photos before creator reference photos. When no creator reference photo is provided, the planner decides the on-screen presenter.
+
+Handle target market and spoken video language separately. Preserve any market or language explicitly specified by the user; when missing, US and `en-US` may be used as pending defaults for confirmation. When the user explicitly asks for no voice-over or dialogue, preserve that requirement in the creative brief. Conversation language is determined by the chat session and interface locale; always present configuration, pricing, and progress to the user in the conversation language.
+
+Default to 1 video; other defaults and supported models come from Customer's `/models/video/product-ads` catalog, matching the standalone Product Ads page. Supported `creativeType` values are `auto` (smart match), `productPitch` (on-camera pitch), `storyDrivenAd` (story-driven ad), and `lifestyleSeeding` (lifestyle seeding). Honor the requested type; otherwise let the planner choose the best fit for the assets. Show the product early, demonstrate its core selling point through visible action, and close with a purchase cue tailored to the target market.
+
+Use model ID `seedance-2-5-flash` for both Seedance 2.5 Fast and Seedance 2.5 Flash. Follow the catalog for supported models, aspect ratios, resolutions, durations, and per-model reference asset limits. Present the configuration and server-side credit estimate before submission, covering both script planning and video generation. Re-quote and re-confirm whenever settings change or cost increases.
+
+## Canvas execution
+
+Canvas uses the signed-in website session for auth, approval, and result sync. For a first proposal or after the user confirms creating a new proposal, call `prepare_canvas_product_video` with the product name, known selling points, target market, spoken language, creative type, and any explicitly requested specifications. Extract only grounded product facts. Customer passes the user's raw creative brief directly to the planner, preserving requested shots, demos, voice-over, and captions. Use verified image file IDs from the current turn for `creatorImageIds`; remaining images are treated as product photos. Ask first if asset roles are ambiguous. Canvas submits one video per proposal.
+
+When a pending proposal already exists, use `revise_product_video_proposal` to update only the fields requested by the user; if edit details are missing, pass only `question` so the follow-up stays bound to that proposal. When the user explicitly asks to create another separate video, call `request_new_product_video` to show the creation button—only create a second pending proposal after the user clicks it.
+
+After planning completes, the canvas can display the actual prompt submitted to the generator. When the user only wants copy or a shot script, use `create_canvas_text`. When assets or essential details are missing, use `ask_user` in the conversation language. The canvas approval card shows product details, assets, market and audience, creative type, generation specs, and credit breakdown. Customer submits the task only after the user approves the configuration and cost.
+
+## 独立 Agent 执行
+
+独立版支持 1～20 条视频，成片时长 4～60 秒，具体规格受模型能力限制。独立版通过 Customer API 上传素材、提交策划与视频父任务、查询并下载结果。
 
 请求示例（替换为实际上传结果）：
 
@@ -33,11 +53,11 @@ license: GPL-3.0-only
   "targetLanguage": "en-US",
   "creativeType": "auto",
   "creativeRequirement": "",
-  "model": "seedance-2-fast",
+  "model": "seedance-2-5-flash",
   "duration": 15,
   "count": 1,
   "aspectRatio": "9:16",
-  "resolution": "720p",
+  "resolution": "480p",
   "generateAudio": true
 }
 ```
@@ -56,6 +76,8 @@ license: GPL-3.0-only
 
 可选 `referenceAudios` 接受已上传的音频媒体对象，生成任务保留这些引用，并按前端规则添加固定音色参考后缀；实际台词仍来自策划。`upload` 支持图片；使用 `--mime-type audio/mpeg` 等明确音频类型可上传本地声音素材。所有引用必须是实际上传结果，不能把本地路径伪装成媒体 URL。
 
+带货视频的产品图和达人参考图对所有视频模型统一只接受真实的 JPEG/JPG（`image/jpeg`）、PNG（`image/png`）、WebP（`image/webp`）。`upload` 在上传前校验文件名、MIME 类型和实际内容，拒绝 JFIF、GIF、BMP 等不支持的图片；`plan` 也校验已上传的图片对象，在预估积分或提交任务前明确指出不支持的素材，并要求转换格式后重新上传。不可只改扩展名或 MIME 类型绕过校验；声音素材不受图片格式限制。
+
 交互语言跟随用户；口播语言独立由 `targetLanguage` 指定，未指定按目标市场确定。中文交流不自动把美国市场的英语视频改成中文。用户确认后沿用这份配置，错误和恢复说明使用交互语言。策划完成后按视频编号展示 summary 与完整 prompt（独立 text 代码块），随后按已确认配置提交，无需再次确认同一轮生成。
 
 ## 多语言交互与成品语言
@@ -70,9 +92,7 @@ license: GPL-3.0-only
 
 ## 调度器执行
 
-需要 Node.js ≥20。从当前 SKILL.md 所在目录解析脚本，支持 Windows/macOS/Linux，无需 npm。凭证继续使用本 skill 已有的环境变量与私有配置；不在命令参数、提示词或日志中放 Key。独立版执行需要调用 API 的步骤时，若 Key 缺失或无效，用交互语言引导用户登录 [LuluLab API Keys 页面](https://www.lululab.ai/workshop/keys) 获取 API Key，并在本机安全配置 `LULULAB_API_KEY`。用户询问如何获取 Key 时也提供此链接。不要让用户在聊天中粘贴 Key。已有有效 Key 时无需主动提醒。默认 Customer API 为 `https://customer.lululab.ai`，可用 `LULULAB_API_BASE_URL` 指定开发环境。
-
-收到产品图后识别可见商品事实；缺图时请求产品图。价格、优惠、功效、认证等只使用用户提供或素材有依据的信息。目标市场默认美国、发布语言默认 en-US；默认值只用于准备待确认配置。
+需要 Node.js ≥20。从当前 SKILL.md 所在目录解析脚本，支持 Windows/macOS/Linux，无需 npm。凭证继续使用本 skill 已有的环境变量与私有配置；不在命令参数、提示词或日志中放 Key。独立版执行需要调用 API 的步骤时，若 Key 缺失或无效，用交互语言引导用户登录 [LuluLab API Keys 页面](https://www.lululab.ai/keys) 获取 API Key，并在本机安全配置 `LULULAB_API_KEY`。用户询问如何获取 Key 时也提供此链接。不要让用户在聊天中粘贴 Key。已有有效 Key 时无需主动提醒。默认 Customer API 为 `https://customer.lululab.ai`，可用 `LULULAB_API_BASE_URL` 指定开发环境。
 
 ### 提交前配置确认（必需）
 
@@ -109,11 +129,12 @@ license: GPL-3.0-only
 
 展示后必须明确询问用户是否按这份配置开始，并等待用户回复。只有用户明确确认当前已展示的完整配置，才可提交策划任务并传入 `--generation-approved`。“生成带货视频”“使用这个 skill”、上传素材、沉默或智能体自行宣布配置均不算配置确认。即使用户在最初请求中写明部分或全部参数，也要先展示最终配置并取得确认。用户已确认同一份配置时，后续策划、生成、查询与下载沿用该确认，不重复询问。
 
-确认前可识别与整理素材、准备本地请求、执行离线 `plan` 校验及非生成式积分预估；不得创建策划、图片或视频任务。用户修改配置后须展示更新后的完整配置并重新确认，再用新 state 提交。付费重试或新增计费范围同样须明确确认；已有任务的只读查询与下载无需重新确认。
+确认前可识别与整理素材、准备本地请求、执行`plan` 校验及非生成式积分预估；不得创建策划、图片或视频任务。用户修改配置后须展示更新后的完整配置并重新确认，再用新 state 提交。付费重试或新增计费范围同样须明确确认；已有任务的只读查询与下载无需重新确认。
 
 所有新任务使用 `scripts/dispatcher_commerce.mjs`：
 
 ```bash
+node <技能根目录>/scripts/dispatcher_commerce.mjs models
 node <技能根目录>/scripts/dispatcher_commerce.mjs upload --file <产品图路径> --output asset_01.json
 node <技能根目录>/scripts/dispatcher_commerce.mjs plan --config request.json
 node <技能根目录>/scripts/dispatcher_commerce.mjs estimate --config request.json
@@ -123,9 +144,9 @@ node <技能根目录>/scripts/dispatcher_commerce.mjs advance --state state.jso
 node <技能根目录>/scripts/dispatcher_commerce.mjs download --state state.json --output <交付目录>
 ```
 
-上传所有产品图和用户提供的达人图，把上传返回的 `{url,mimeType,expiredAt?}` 对象写入请求。`plan` 离线校验和展示实际请求，不读取 Key 或创建任务。`estimate` 查询 1 次策划及全部视频的总预估积分（超过 10 条时按每项最多 10 条拆分估算），不创建任务。`submit` 只创建策划任务；保存 state 后按需 `poll`，策划成功后 `advance` 整批提交生成任务。等待生成期间继续 `poll`；它只查询，不会提交。每次 `advance` 只提交缺失的任务，已有 ID（含失败任务）不会重提。完成后下载成功结果，保留部分成功与所有失败信息。
+上传所有产品图和用户提供的达人图，把上传返回的 `{url,mimeType,expiredAt?}` 对象写入请求。`models` 和 `plan` 查询同一公开模型目录，无需 Key，不创建任务。首次定好配置后，把 `plan` 解析出的模型、时长、画幅、分辨率和声音开关明确写入请求，再用这份请求预估并提交。`estimate` 查询 1 次策划及全部视频的总预估积分（超过 10 条时按每项最多 10 条拆分估算），不创建任务。`submit` 只创建策划任务；保存 state 后按需 `poll`，策划成功后 `advance` 整批提交生成任务。等待生成期间继续 `poll`；它只查询，不会提交。每次 `advance` 只提交缺失的任务，已有 ID（含失败任务）不会重提。完成后下载成功结果，保留部分成功与所有失败信息。
 
-产品图与人物图合计最多 10 张，声音参考最多 10 个，与网页一致。策划和视频任务均提交顶层 editorSnapshot，使用网站的 productAssets、characterAssets、voiceAssets、region、language 等字段；每条视频快照保留 planningTaskId。
+产品图与人物图合计数量及声音参考数量按所选模型的目录限制校验。策划和视频任务均提交顶层 editorSnapshot，使用网站的 productAssets、characterAssets、voiceAssets、region、language 等字段；每条视频快照保留 planningTaskId。
 
 策划创建前按策划及全部视频费用校验可用积分；策划使用 `/billing/quotes` → `/tasks`。策划完成后为所有视频分别报价，再通过 `/tasks/batch` 一次提交全部视频，与前端 SDK 一致。视频、图片保存 `saveGeneratedAssets` 及前端来源字段，使用同一账户可关联任务与资产。
 

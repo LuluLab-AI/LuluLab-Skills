@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const skill = 'LuluLab-Product-Image';
-const { LuluLabClient } = await import('../scripts/lululab_cli.mjs');
-{
+for (const skill of ['LuluLab-Product-Image', 'LuluLab-Product-Video', 'LuluLab-Recreate-Video']) {
+  const { LuluLabClient } = await import(`../../${skill}/scripts/lululab_cli.mjs`);
   test(`${skill}: a 66-credit batch with 53 available makes no task POST`, async () => {
     const calls = [];
     const client = new LuluLabClient({ apiKey: 'test', fetchImpl: async (url, options) => {

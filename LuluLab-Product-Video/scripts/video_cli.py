@@ -58,7 +58,7 @@ class VideoCliError(RuntimeError):
 
 
 CREDITS_MESSAGE = 'LULULAB_CREDITS_INSUFFICIENT：积分不足，已停止新的计费提交。请登录 https://www.lululab.ai/，在站内 Recharge Credits 充值；完成后重新检查并继续当前任务。'
-KEY_MESSAGE = '当前步骤需要 LuluLab API Key。请前往 https://www.lululab.ai/workshop/keys 获取，并安全配置到本机；不要在聊天中粘贴 Key。'
+KEY_MESSAGE = '当前步骤需要 LuluLab API Key。请前往 https://www.lululab.ai/keys 获取，并安全配置到本机；不要在聊天中粘贴 Key。'
 
 
 class CreditsInsufficient(VideoCliError):
@@ -180,7 +180,7 @@ def resolve_lululab_api_key() -> str:
         if isinstance(key, str) and key.strip():
             return key.strip()
     raise VideoCliError(
-        "缺少LuluLab API Key；请前往 https://www.lululab.ai/workshop/keys 获取并在本机安全配置 LULULAB_API_KEY，"
+        "缺少LuluLab API Key；请前往 https://www.lululab.ai/keys 获取并在本机安全配置 LULULAB_API_KEY，"
         "或使用现有 ~/.ugc-product-video/config.json 凭证配置。"
     )
 

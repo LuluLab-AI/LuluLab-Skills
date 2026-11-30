@@ -43,7 +43,7 @@ export async function resolveApiKey(env = process.env, home = homedir()) {
     if (error.code !== 'ENOENT') throw new LuluLabError('无法读取 LuluLab 本地凭证配置。');
   }
   if (typeof config?.apiKey === 'string' && config.apiKey.trim()) return config.apiKey.trim();
-  throw new LuluLabError('缺少 LuluLab API Key；请前往 https://www.lululab.ai/workshop/keys 获取，并在本机安全配置 LULULAB_API_KEY。不要在聊天中粘贴 Key。');
+  throw new LuluLabError('缺少 LuluLab API Key；请前往 https://www.lululab.ai/keys 获取，并在本机安全配置 LULULAB_API_KEY。不要在聊天中粘贴 Key。');
 }
 
 function webUrl(value, label) {
@@ -63,7 +63,7 @@ export class LuluLabClient {
     this.base = webUrl(baseUrl, 'API');
     if (this.base.search || this.base.hash || !['', '/'].includes(this.base.pathname))
       throw new LuluLabError('API 地址必须是服务根地址。');
-    if (!apiKey?.trim()) throw new LuluLabError('缺少 LuluLab API Key；请前往 https://www.lululab.ai/workshop/keys 获取，并在本机安全配置 LULULAB_API_KEY。不要在聊天中粘贴 Key。');
+    if (!apiKey?.trim()) throw new LuluLabError('缺少 LuluLab API Key；请前往 https://www.lululab.ai/keys 获取，并在本机安全配置 LULULAB_API_KEY。不要在聊天中粘贴 Key。');
     this.key = apiKey.trim();
     this.fetch = fetchImpl;
     this.timeoutMs = timeoutMs;
@@ -85,7 +85,7 @@ export class LuluLabClient {
     }
     // Do not print server response text, which could contain private data.
     if (!response.ok) throw new LuluLabError([401, 403].includes(response.status)
-      ? `LuluLab API HTTP ${response.status}；API Key 无效或无权限。请前往 https://www.lululab.ai/workshop/keys 检查或获取 Key，并在本机安全配置。`
+      ? `LuluLab API HTTP ${response.status}；API Key 无效或无权限。请前往 https://www.lululab.ai/keys 检查或获取 Key，并在本机安全配置。`
       : `LuluLab API HTTP ${response.status}。${['/tasks', '/tasks/batch'].includes(path) && method === 'POST' ? '禁止自动重提。' : ''}`);
     try { return await response.json(); }
     catch { throw new LuluLabError('LuluLab API 返回无效 JSON；提交任务时禁止自动重提。'); }

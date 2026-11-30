@@ -64,7 +64,7 @@ export async function resolveApiKey(env = process.env, home = homedir()) {
     }
     if (typeof config?.apiKey === 'string' && config.apiKey.trim()) return config.apiKey.trim();
   }
-  throw new LuluLabError('缺少 LuluLab API Key；请前往 https://www.lululab.ai/workshop/keys 获取，并在本机安全配置 LULULAB_API_KEY。不要在聊天中粘贴 Key。', 'LULULAB_KEY_MISSING');
+  throw new LuluLabError('缺少 LuluLab API Key；请前往 https://www.lululab.ai/keys 获取，并在本机安全配置 LULULAB_API_KEY。不要在聊天中粘贴 Key。', 'LULULAB_KEY_MISSING');
 }
 
 function webUrl(value, label) {
@@ -84,7 +84,7 @@ export class LuluLabClient {
     this.base = webUrl(baseUrl, 'API');
     if (this.base.search || this.base.hash || !['', '/'].includes(this.base.pathname))
       throw new LuluLabError('API 地址必须是服务根地址。');
-    if (!apiKey?.trim()) throw new LuluLabError('缺少 LuluLab API Key；请前往 https://www.lululab.ai/workshop/keys 获取，并在本机安全配置 LULULAB_API_KEY。不要在聊天中粘贴 Key。', 'LULULAB_KEY_MISSING');
+    if (!apiKey?.trim()) throw new LuluLabError('缺少 LuluLab API Key；请前往 https://www.lululab.ai/keys 获取，并在本机安全配置 LULULAB_API_KEY。不要在聊天中粘贴 Key。', 'LULULAB_KEY_MISSING');
     this.key = apiKey.trim();
     this.fetch = fetchImpl;
     this.timeoutMs = timeoutMs;
@@ -112,7 +112,7 @@ export class LuluLabClient {
       const code = (response.status === 402 ? 'LULULAB_CREDITS_INSUFFICIENT' : remoteErrorCode(envelope)) || ([401, 403].includes(response.status) ? 'LULULAB_KEY_INVALID' : 'LULULAB_HTTP_ERROR');
       throw new LuluLabError(code === 'LULULAB_CREDITS_INSUFFICIENT'
         ? 'LuluLab 积分不足。' : code === 'LULULAB_KEY_INVALID'
-          ? 'LuluLab API Key 无效或无权限；请前往 https://www.lululab.ai/workshop/keys 检查或获取 Key，并在本机安全配置。' : `LuluLab API HTTP ${response.status}。`, code);
+          ? 'LuluLab API Key 无效或无权限；请前往 https://www.lululab.ai/keys 检查或获取 Key，并在本机安全配置。' : `LuluLab API HTTP ${response.status}。`, code);
     }
     try {
       const value = await response.json();

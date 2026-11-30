@@ -11,12 +11,15 @@ LANG_NAMES = {
     "english":"en-US", "英语":"en-US", "美式英语":"en-US", "american english":"en-US",
     "portuguese":"pt-BR", "葡萄牙语":"pt-BR", "巴西葡萄牙语":"pt-BR", "brazilian portuguese":"pt-BR",
     "thai":"th-TH", "泰语":"th-TH", "spanish":"es-ES", "西班牙语":"es-ES",
+    "vietnamese":"vi-VN", "越南语":"vi-VN", "tiếng việt":"vi-VN",
+    "malay":"ms-MY", "马来语":"ms-MY", "bahasa melayu":"ms-MY",
     "日语":"ja-JP", "japanese":"ja-JP", "韩语":"ko-KR", "korean":"ko-KR",
 }
 COUNTRY_MEDIA = {
     "美国":"en-US", "us":"en-US", "usa":"en-US", "united states":"en-US",
     "英国":"en-GB", "uk":"en-GB", "united kingdom":"en-GB",
     "巴西":"pt-BR", "brazil":"pt-BR", "泰国":"th-TH", "thailand":"th-TH",
+    "越南":"vi-VN", "vietnam":"vi-VN", "马来西亚":"ms-MY", "malaysia":"ms-MY",
     "中国":"zh-CN", "china":"zh-CN", "日本":"ja-JP", "japan":"ja-JP",
     "韩国":"ko-KR", "south korea":"ko-KR", "墨西哥":"es-MX", "mexico":"es-MX",
     "西班牙":"es-ES", "spain":"es-ES", "葡萄牙":"pt-PT", "portugal":"pt-PT",
