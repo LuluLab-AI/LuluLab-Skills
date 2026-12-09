@@ -1,0 +1,4 @@
+interface:
+  display_name: "LuluLab-Remix-Video"
+  short_description: "Direct and deliver videos from references or briefs"
+  default_prompt: "Use $LuluLab-Remix-Video to make or revise the video from my brief and any supplied references."
