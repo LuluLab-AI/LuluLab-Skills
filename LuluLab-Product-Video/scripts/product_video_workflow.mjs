@@ -1,3 +1,5 @@
+import { resolveRouteSelection } from './video_routes.mjs';
+
 export const guid = value => typeof value === 'string' && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(value);
 const imageMimeTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
 export function validateReferenceImage(mimeType, name = '') {
@@ -49,6 +51,13 @@ function videoPromptWithVoiceReference(prompt, c) {
 export function buildPlan(config, capabilities) {
   if (config?.kind !== 'video') throw Error('This skill requires kind=video.');
   const c = { targetCountry: '美国', targetLanguage: 'en-US', creativeRequirement: '', ...config };
+  if (c.routeConfig != null) {
+    const { routeConfig } = resolveRouteSelection([], c.routeConfig);
+    if (!routeConfig) throw Error('Selected video routes are invalid.');
+    c.routeConfig = routeConfig;
+  } else {
+    delete c.routeConfig;
+  }
   if (!['video', 'image'].includes(c.kind)) throw Error('kind must be video or image.');
   c.productImages = refs(c.productImages); c.creatorImages = refs(c.creatorImages);
   if (c.kind === 'video') {
@@ -142,6 +151,7 @@ export function generationTasks(plan, planning) {
       if (seen.has(signature)) throw Error('Duplicate video plans.'); seen.add(signature);
       return { workflowId: 'VideoCreationV1', editorSnapshot: { ...plan.task.editorSnapshot, planningTaskId: planning.id }, input: { taskType: 'reference', model: c.model, aspectRatio: c.aspectRatio,
         resolution: c.resolution, duration: c.duration, generateAudio: c.generateAudio, prompt: videoPromptWithVoiceReference(p.prompt, c), referenceImages: images,
+        ...(c.routeConfig ? { routeConfig: structuredClone(c.routeConfig) } : {}),
         ...(c.referenceAudios?.length ? { referenceAudios: c.referenceAudios } : {}) },
         attributes: { saveGeneratedAssets: true, creationSource: 'commerce' } };
     });
@@ -158,10 +168,13 @@ export function generationTasks(plan, planning) {
 }
 
 export function estimateItems(plan) {
-  const { kind, model, resolution, duration, count } = plan.config;
+  const { kind, model, resolution, duration, count, routeConfig } = plan.config;
   if (kind === 'image') return [{ workflowId: 'ProductImagePromptV1' }, { workflowId: 'ImageGenV2', input: { model, resolution, imageCount: count } }];
   // Match salesVideoCreditEstimateItems: at most ten videos per estimate item.
   return [{ workflowId: 'SalesVideoPromptV3' }, ...Array.from({ length: Math.ceil(count / 10) }, (_, index) => ({
-    workflowId: 'VideoCreationV1', input: { model, resolution, duration, videoCount: Math.min(10, count - index * 10) },
+    workflowId: 'VideoCreationV1', input: {
+      model, resolution, duration, videoCount: Math.min(10, count - index * 10),
+      ...(routeConfig ? { routeConfig: structuredClone(routeConfig) } : {}),
+    },
   }))];
 }

@@ -66,7 +66,13 @@ the new piece, credit estimates before paid generation, and progress toward deli
      before passing `referenceVideos` to **Seedance family (`seedance-*`)** models when the source
      has copyrighted BGM; **Wan 3 (`wan-3`)** does not require audio stripping, supports up to 30s
      without video input, and when passing `referenceVideos` caps input total at **≤ 15s** with
-     **`input + output ≤ 30s`**).
+     **`input + output ≤ 30s`**. **HappyWan (`happywan`)** and **HappyWan Prime (`happywan-prime`)**
+     support 2–45 second output segments at 480p, 720p, or 1080p and up to 10 reference clips
+     totaling at most 45 seconds. Include `referenceVideoDuration` in seconds for billing).
+   - **Smart Route:** LuluLab automatically selects up to three available routes, prioritizing
+     lower rates and retaining an available official direct fallback. Use
+     `lululab_cli.mjs routes --model <id> [--resolution 720p] [--has-video-ref]` to list live rates.
+     Set `routeConfig.routeIds` to choose routes or `routeConfig: null` for official direct service.
    - **Switching to external video channels (user-configurable):** Users are never locked into
      LuluLab for video generation. If the user prefers to use another video channel (e.g.
      Jimeng/Seedance, Kling, Wan, Volcengine Ark, or any external provider), export a clean
@@ -97,7 +103,12 @@ the new piece, credit estimates before paid generation, and progress toward deli
   `VideoGenV2`), check credits and query live quotes via `lululab_cli.mjs quote` / `quote-batch`
   (or `lululab_analyze.mjs --quote-only`). When using reference-video mode (`referenceVideos`),
   upload the prepared reference clip first and include `referenceVideos` in the quote payload so
-  the live estimate reflects actual reference-video pricing. Keep the pre-generation confirmation
+  the live estimate reflects actual reference-video pricing. Show the available route rates,
+  selected try order and maximum reservation from the live quote. The system attempts selected
+  routes from lowest to highest price, charges zero for failed routes, reserves at the highest
+  selected rate, and refunds the difference after settlement at the successful rate. Carry the
+  quoted route IDs into submission using `routeConfig`; use `null` for official direct service.
+  Keep the pre-generation confirmation
   message **scannable in one screen** (~120–180 words / ≤ 10 lines):
   - **1 line** summarizing the reference beats;
   - **1–2 lines** stating only key creative choices (do not re-recite the user's prompt or expose
@@ -119,6 +130,9 @@ the new piece, credit estimates before paid generation, and progress toward deli
   in the project directory so work can resume cleanly across turns.
 - **Done means watched.** Visually inspect generated images and frame grids of generated videos
   before delivering them. Report exact file paths, specs (`ffprobe`), and any trade-offs honestly.
+
+Allow up to three hours for the hosted storyboard recreation parent task before it times out.
+If polling stops, resume with the saved task ID.
 
 ## Where the current question is answered
 

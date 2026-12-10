@@ -14,9 +14,9 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
-    from scripts.check_lululab_api_key import resolve_api_key, resolve_node
+    from scripts.check_lululab_api_key import parse_credit_balance, resolve_api_key, resolve_node
 except ModuleNotFoundError:
-    from check_lululab_api_key import resolve_api_key, resolve_node
+    from check_lululab_api_key import parse_credit_balance, resolve_api_key, resolve_node
 
 CLI = Path(__file__).resolve().with_name('lululab_cli.mjs')
 PENDING = {'created', 'pending', 'processing', 'running', 'queued', 'submitted'}
@@ -91,8 +91,8 @@ def run_cli(node: str, key: str, args: list[str], timeout: int = 120) -> dict:
 
 def require_credits(node: str, key: str) -> None:
     data = run_cli(node, key, ['user', '--credits'])
-    balance = data.get('balance')
-    if type(balance) is not int:
+    balance = parse_credit_balance(data.get('balance'))
+    if balance is None:
         raise GenerationError('LuluLab 积分查询响应无效；未提交计费任务。')
     if balance <= 0:
         raise CreditsInsufficient(CREDITS_MESSAGE)

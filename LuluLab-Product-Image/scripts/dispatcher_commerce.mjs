@@ -5,7 +5,7 @@ import { resolve, dirname, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { LuluLabClient, resolveApiKey, imageMimeType } from './lululab_cli.mjs';
-import { assertPlanBudget, quoteTaskBatch, validateBatchResponse } from './credit_batch.mjs';
+import { parseCreditCents, assertPlanBudget, quoteTaskBatch, validateBatchResponse } from './credit_batch.mjs';
 const SCHEMA = 'lululab.dispatcher.commerce.v1';
 const terminal = task => ['Succeeded', 'Failed', 'Cancelled'].includes(task?.status);
 const guid = value => typeof value === 'string' && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(value);
@@ -207,7 +207,7 @@ export function estimateItems(plan) {
 
 export async function estimate(config, client) {
   const result = await client.request('/billing/estimates', { method: 'POST', body: { items: estimateItems(buildPlan(config)) } });
-  if (!Number.isSafeInteger(result?.credits) || result.credits < 0) throw Error('Billing estimate has no valid credit total. Do not submit.');
+  if (parseCreditCents(result?.credits) === null) throw Error('Billing estimate has no valid credit total. Do not submit.');
   return result;
 }
 

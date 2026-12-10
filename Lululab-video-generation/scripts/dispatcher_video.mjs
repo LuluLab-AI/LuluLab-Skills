@@ -3,9 +3,10 @@
 import { readFile, writeFile, mkdir, rename, rm } from 'node:fs/promises';
 import { resolve, dirname, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { lookupRouteSelection } from './video_routes.mjs';
 import { createHash } from 'node:crypto';
 import { LuluLabClient, resolveApiKey, imageMimeType } from './lululab_cli.mjs';
-import { assertAvailableCredits, quoteTaskBatch, validateBatchResponse } from './credit_batch.mjs';
+import { parseCreditCents, assertAvailableCredits, quoteTaskBatch, validateBatchResponse } from './credit_batch.mjs';
 
 const SCHEMA = 'lululab.dispatcher.video.v1';
 const WORKFLOW_ID = 'VideoGenV2';
@@ -38,22 +39,44 @@ function normalizeRefs(files, mediaType) {
   });
 }
 
-function buildForms(raw) {
+const modelDurations = new Map([
+  ['seedance-2', [4, 15]], ['seedance-2-fast', [4, 15]], ['seedance-2-mini', [4, 15]],
+  ['minimax-h3', [4, 15]], ['seedance-2-5', [4, 30]], ['seedance-2-5-flash', [4, 30]],
+  ['magi-2', [4, 30]], ['wan-3', [2, 30]], ['happywan', [2, 45]],
+  ['happywan-prime', [2, 45]], ['google-veo', [8, 8]], ['google-omni', [4, 10]],
+  ['grok-imagine-1-5-preview', [1, 15]], ['happyhorse-1-1', [3, 15]],
+  ['muse-video-20s', [20, 20]], ['muse-video-40s', [40, 40]],
+]);
+
+async function buildForms(raw, client, includeSummary = false) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw Error('Configuration object is required.');
   const prompt = String(raw.prompt ?? '').trim();
   if (!prompt || prompt.length > 10000) throw Error('prompt is required (1–10000 characters).');
   const model = String(raw.model ?? 'seedance-2-fast').trim();
   const resolution = String(raw.resolution ?? '720p').trim();
   const aspectRatio = String(raw.aspectRatio ?? '9:16').trim();
-  const duration = raw.duration ?? 5;
+  const [min, max] = modelDurations.get(model) ?? [1, 60];
+  const allowedDurations = model === 'google-omni' ? [4, 6, 8, 10] : null;
+  const duration = raw.duration ?? (allowedDurations?.[0] ?? Math.min(max, Math.max(min, 5)));
   const generateAudio = raw.generateAudio ?? true;
   const count = raw.count ?? 1;
-  if (!Number.isInteger(duration) || duration < 4 || duration > 15) throw Error('duration must be an integer from 4 to 15.');
+  if (!Number.isInteger(duration) || duration < min || duration > max || (allowedDurations && !allowedDurations.includes(duration))) {
+    throw Error(`Invalid duration for ${model}. Allowed seconds: ${allowedDurations?.join(', ') ?? (min === max ? min : `${min}–${max}`)}.`);
+  }
   if (typeof generateAudio !== 'boolean') throw Error('generateAudio must be boolean.');
   if (!Number.isInteger(count) || count < 1 || count > 10) throw Error('count must be an integer from 1 to 10.');
   const referenceImages = normalizeRefs(raw.referenceImages, 'image');
   const referenceVideos = normalizeRefs(raw.referenceVideos, 'video');
   const referenceAudios = normalizeRefs(raw.referenceAudios, 'audio');
+  const referenceVideoDuration = raw.referenceVideoDuration;
+  const hasVideoRef = referenceVideos.length > 0;
+  const videoReferenceInput = hasVideoRef ? {
+    referenceVideos, ...(referenceVideoDuration != null ? { referenceVideoDuration } : {}),
+  } : {};
+  const { routeConfig, routeSummary } = await lookupRouteSelection(client.base, {
+    model, resolution, hasVideoRef, fetchImpl: client.fetch, includeSummary, duration, count,
+  }, raw.routeConfig);
+  const routeInput = routeConfig ? { routeConfig } : {};
   const input = {
     taskType: raw.taskType ?? 'reference',
     model,
@@ -63,7 +86,9 @@ function buildForms(raw) {
     duration,
     generateAudio,
     referenceImages,
-    ...(referenceVideos.length ? { referenceVideos } : {}),
+    ...videoReferenceInput,
+    ...(raw.taskType === 'frames' && raw.firstFrame != null ? { firstFrame: raw.firstFrame } : {}),
+    ...(raw.taskType === 'frames' && raw.lastFrame != null ? { lastFrame: raw.lastFrame } : {}),
     ...(referenceAudios.length ? { referenceAudios } : {}),
   };
   const form = {
@@ -71,9 +96,14 @@ function buildForms(raw) {
     input,
     attributes: { saveGeneratedAssets: true, creationSource: 'api' },
   };
+  const signedForm = raw.routeConfig === undefined ? form : { ...form, input: { ...input, ...routeInput } };
+  const signature = createHash('sha256').update(JSON.stringify(Array(count).fill(signedForm))).digest('hex');
+  Object.assign(input, routeInput);
   const forms = Array.from({ length: count }, () => structuredClone(form));
-  const estimateItems = [{ workflowId: WORKFLOW_ID, input: { model, resolution, duration, videoCount: count } }];
-  return { config: { ...input, count }, forms, estimateItems };
+  const estimateItems = [{
+    workflowId: WORKFLOW_ID, input: { model, resolution, aspectRatio, duration, videoCount: count, ...videoReferenceInput, ...routeInput },
+  }];
+  return { config: { ...input, count }, forms, estimateItems, routeSummary, signature };
 }
 
 export class VideoGenClient extends LuluLabClient {
@@ -134,11 +164,12 @@ async function locked(file, action) {
 
 export async function main(args = process.argv.slice(2)) {
   if (!args.length || args.includes('--help')) {
-    process.stdout.write('Dispatcher video generation: upload --file PATH --output asset.json [--mime-type video/mp4|audio/mpeg]; estimate --config request.json; submit --config request.json --state state.json --generation-approved; poll --state state.json; download --state state.json --output DIR\n');
+    process.stdout.write('Dispatcher video generation: routes --model ID [--resolution 720p] [--has-video-ref]; upload --file PATH --output asset.json [--mime-type video/mp4|audio/mpeg]; estimate --config request.json; submit --config request.json --state state.json --generation-approved; poll --state state.json; download --state state.json --output DIR\n');
     return;
   }
   const command = args[0];
   const allowed = {
+    routes: ['--model', '--resolution', '--has-video-ref'],
     upload: ['--file', '--output', '--mime-type'], estimate: ['--config'],
     submit: ['--config', '--state', '--generation-approved'],
     poll: ['--state'], download: ['--state', '--output'],
@@ -148,12 +179,21 @@ export async function main(args = process.argv.slice(2)) {
   for (let i = 1; i < args.length; i++) {
     const flag = args[i];
     if (!allowed[command].includes(flag) || Object.hasOwn(flags, flag)) throw Error('Unknown or repeated flag.');
-    if (flag === '--generation-approved') flags[flag] = true;
+    if (flag === '--generation-approved' || flag === '--has-video-ref') flags[flag] = true;
     else { if (!args[i + 1] || args[i + 1].startsWith('--')) throw Error('Missing flag value.'); flags[flag] = args[++i]; }
   }
   const path = name => { if (!flags[name]) throw Error(`Missing ${name}.`); return resolve(flags[name]); };
   if (command === 'submit' && !flags['--generation-approved']) throw Error('Existing user authorization is required.');
   const baseUrl = process.env.LULULAB_API_BASE_URL || 'https://customer.lululab.ai';
+  if (command === 'routes') {
+    if (!flags['--model']) throw Error('Missing --model.');
+    const { routeSummary } = await lookupRouteSelection(baseUrl, {
+      model: flags['--model'], resolution: flags['--resolution'] ?? '720p',
+      hasVideoRef: Boolean(flags['--has-video-ref']), includeSummary: true,
+    });
+    process.stdout.write(JSON.stringify(routeSummary, null, 2) + '\n');
+    return;
+  }
   const client = new VideoGenClient({ apiKey: await resolveApiKey(), baseUrl });
 
   if (command === 'upload') {
@@ -163,17 +203,16 @@ export async function main(args = process.argv.slice(2)) {
     return;
   }
   if (command === 'estimate') {
-    const { estimateItems } = buildForms(JSON.parse(await readFile(path('--config'), 'utf8')));
+    const { estimateItems, routeSummary } = await buildForms(JSON.parse(await readFile(path('--config'), 'utf8')), client, true);
     const result = await client.request('/billing/estimates', { method: 'POST', body: { items: estimateItems } });
-    if (!Number.isSafeInteger(result?.credits) || result.credits < 0) throw Error('Billing estimate has no valid credit total.');
-    process.stdout.write(JSON.stringify(result, null, 2) + '\n');
+    if (parseCreditCents(result?.credits) === null) throw Error('Billing estimate has no valid credit total.');
+    process.stdout.write(JSON.stringify({ ...result, routeSummary }, null, 2) + '\n');
     return;
   }
   const stateFile = path('--state');
   let state;
   if (command === 'submit') {
-    const { config, forms, estimateItems } = buildForms(JSON.parse(await readFile(path('--config'), 'utf8')));
-    const signature = createHash('sha256').update(JSON.stringify(forms)).digest('hex');
+    const { config, forms, estimateItems, signature } = await buildForms(JSON.parse(await readFile(path('--config'), 'utf8')), client);
     state = await locked(stateFile, async () => {
       let current = await load(stateFile);
       if (current && (current.schema !== SCHEMA || current.signature !== signature)) throw Error('State belongs to another request.');

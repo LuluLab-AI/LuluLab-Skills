@@ -1,23 +1,45 @@
 export const MODEL_CAPABILITIES={
  'seedance-2-mini':{minDuration:4,maxDuration:15,resolutions:['480p','720p'],maxImages:9},
  'seedance-2-fast':{minDuration:4,maxDuration:15,resolutions:['480p','720p'],maxImages:9},
- 'seedance-2-fast-vip':{minDuration:4,maxDuration:15,resolutions:['480p','720p'],maxImages:9},
  'seedance-2':{minDuration:4,maxDuration:15,resolutions:['480p','720p'],maxImages:9},
- 'seedance-2-vip':{minDuration:4,maxDuration:15,resolutions:['480p','720p','1080p','4k'],maxImages:9},
  'seedance-2-5-flash':{minDuration:4,maxDuration:30,resolutions:['480p','720p'],maxImages:9},
- 'seedance-2-5':{minDuration:4,maxDuration:30,resolutions:['480p','720p'],maxImages:9},
- 'minimax-h3':{minDuration:5,maxDuration:15,resolutions:['480p','720p'],maxImages:9},
- 'wan-3':{minDuration:5,maxDuration:30,maxReferenceVideoDuration:15,maxCombinedVideoDuration:30,maxReferenceVideos:5,disallowReferenceVideoWithFirstLastFrame:true,resolutions:['480p','720p','1080p'],maxImages:9},
- 'google-omni':{minDuration:5,maxDuration:20,resolutions:['480p','720p'],maxImages:9},
+ 'seedance-2-5':{minDuration:4,maxDuration:30,resolutions:['480p','720p','1080p'],maxImages:9},
+ 'minimax-h3':{minDuration:4,maxDuration:15,resolutions:['720p','1440p'],maxImages:9},
+ 'wan-3':{minDuration:2,maxDuration:30,maxReferenceVideoDuration:15,maxCombinedVideoDuration:30,maxReferenceVideos:5,disallowReferenceVideoWithFirstLastFrame:true,resolutions:['480p','720p','1080p'],maxImages:9},
+ 'happywan':{minDuration:2,maxDuration:45,maxReferenceVideoDuration:45,maxReferenceVideos:10,resolutions:['480p','720p','1080p'],maxImages:50},
+ 'happywan-prime':{minDuration:2,maxDuration:45,maxReferenceVideoDuration:45,maxReferenceVideos:10,resolutions:['480p','720p','1080p'],maxImages:50},
+ 'google-omni':{minDuration:4,maxDuration:10,allowedDurations:[4,6,8,10],resolutions:['720p','1080p'],maxImages:5},
+ 'google-veo':{minDuration:8,maxDuration:8,resolutions:['720p'],maxImages:3},
+ 'grok-imagine-1-5-preview':{minDuration:1,maxDuration:15,resolutions:['480p','720p'],maxImages:7},
+ 'happyhorse-1-1':{minDuration:3,maxDuration:15,resolutions:['720p'],maxImages:1},
+ 'muse-video-20s':{minDuration:20,maxDuration:20,resolutions:['720p'],maxImages:4},
+ 'muse-video-40s':{minDuration:40,maxDuration:40,resolutions:['720p'],maxImages:4},
 };
-const aliases={'seedance 2 mini':'seedance-2-mini','seedance 2 fast':'seedance-2-fast','seedance 2 fast vip':'seedance-2-fast-vip','seedance2fast vip':'seedance-2-fast-vip','seedance2 fast vip':'seedance-2-fast-vip','seedance 2':'seedance-2','seedance 2 vip':'seedance-2-vip','seedance 2.5 flash':'seedance-2-5-flash','seedance 2 5 flash':'seedance-2-5-flash','seedance 2.5':'seedance-2-5','seedance 2 5':'seedance-2-5','minimax h3':'minimax-h3','wan 3':'wan-3','wan 3.0':'wan-3','omini':'google-omni','omni':'google-omni','google omni':'google-omni'};
-export function normalizeModel(value){const raw=String(value).trim();return aliases[raw.toLowerCase().replace(/[_-]/g,' ').replace(/\s+/g,' ').trim()]||raw;}
-export function capability(model){return MODEL_CAPABILITIES[normalizeModel(model)]??null;}
+const aliases = {
+ 'seedance 2.5 fast':'seedance-2-5-flash','seedance 2 5 fast':'seedance-2-5-flash',
+ 'seedance 2.5 flash':'seedance-2-5-flash','seedance 2.5':'seedance-2-5',
+ 'wan 3.0':'wan-3','omini':'google-omni','omni':'google-omni','veo':'google-veo',
+ 'happy wan':'happywan','happy wan prime':'happywan-prime',
+ 'happy horse 1.1':'happyhorse-1-1','happyhorse 1.1':'happyhorse-1-1',
+ 'grok imagine 1.5 preview':'grok-imagine-1-5-preview',
+};
+export function normalizeModel(value) {
+ const raw = String(value).trim();
+ const key = raw.toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
+ const id = key.replaceAll(' ', '-');
+ if (Object.hasOwn(aliases, key)) return aliases[key];
+ return Object.hasOwn(MODEL_CAPABILITIES, id) ? id : raw;
+}
+export function capability(model) {
+ const id = normalizeModel(model);
+ return Object.hasOwn(MODEL_CAPABILITIES, id) ? MODEL_CAPABILITIES[id] : null;
+}
 export function validateGeneration(model,duration,resolution='720p',options={}){
  const id=normalizeModel(model),limits=capability(id);
  if(!limits)throw new Error(`不支持的视频模型：${id}。`);
  const numeric=Number(duration);
  if(!Number.isFinite(numeric)||!Number.isInteger(numeric))throw new Error(`${id} Segment 时长必须是整数秒。`);
+ if(limits.allowedDurations&&!limits.allowedDurations.includes(numeric))throw new Error(`${id} Segment 时长必须是 ${limits.allowedDurations.join('、')} 秒。`);
  if(numeric<limits.minDuration||numeric>limits.maxDuration)throw new Error(`${id} Segment 时长必须是 ${limits.minDuration}-${limits.maxDuration} 秒。`);
  if(!limits.resolutions.includes(resolution))throw new Error(`${id} 不支持 ${resolution}；允许分辨率：${limits.resolutions.join('、')}。`);
  const refDurations=Array.isArray(options.referenceVideoDurations)?options.referenceVideoDurations.map(Number):[];
@@ -34,7 +56,7 @@ export function validateGeneration(model,duration,resolution='720p',options={}){
   if(refDurations.length>0){
    const totalRefDuration=refDurations.reduce((sum,d)=>sum+d,0);
    if(limits.maxReferenceVideoDuration&&totalRefDuration>limits.maxReferenceVideoDuration){
-    throw new Error(`${id} 参考视频总时长不能超过 ${limits.maxReferenceVideoDuration} 秒（当前 ${totalRefDuration.toFixed(2)} 秒）；请按镜头切点分段裁剪（建议每段 ≤ 14.5 秒）。`);
+    throw new Error(`${id} 参考视频总时长不能超过 ${limits.maxReferenceVideoDuration} 秒（当前 ${totalRefDuration.toFixed(2)} 秒）；请按镜头切点分段裁剪。`);
    }
    if(limits.maxCombinedVideoDuration&&totalRefDuration+numeric>limits.maxCombinedVideoDuration){
     throw new Error(`${id} 带参考视频时需满足「输入参考视频总时长 + 输出时长 ≤ ${limits.maxCombinedVideoDuration} 秒」（当前 ${totalRefDuration.toFixed(2)} + ${numeric} = ${(totalRefDuration+numeric).toFixed(2)} 秒）；1:1 等长编辑/复刻单段上限为 ${Math.floor(limits.maxCombinedVideoDuration/2)} 秒。`);

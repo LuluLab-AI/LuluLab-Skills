@@ -5,7 +5,7 @@ import { resolve, dirname, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { LuluLabClient, resolveApiKey, imageMimeType } from './lululab_cli.mjs';
-import { assertAvailableCredits, quoteTaskBatch, validateBatchResponse } from './credit_batch.mjs';
+import { parseCreditCents, assertAvailableCredits, quoteTaskBatch, validateBatchResponse } from './credit_batch.mjs';
 
 const SCHEMA = 'lululab.dispatcher.image-clone.v1';
 const WORKFLOW_ID = 'ImageGenV2';
@@ -198,7 +198,7 @@ export async function main(args = process.argv.slice(2)) {
   if (command === 'estimate') {
     const { estimateItems } = buildForms(JSON.parse(await readFile(path('--config'), 'utf8')));
     const result = await client.request('/billing/estimates', { method: 'POST', body: { items: estimateItems } });
-    if (!Number.isSafeInteger(result?.credits) || result.credits < 0) throw Error('Billing estimate has no valid credit total.');
+    if (parseCreditCents(result?.credits) === null) throw Error('Billing estimate has no valid credit total.');
     process.stdout.write(JSON.stringify(result, null, 2) + '\n');
     return;
   }

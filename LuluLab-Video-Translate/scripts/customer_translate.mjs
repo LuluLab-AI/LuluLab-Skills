@@ -120,10 +120,21 @@ async function configuration(filename) {
   return { sourceFileId: identifier(sourceFileId), targetLanguage, lipSync, dynamicDuration, burnSubtitles };
 }
 
+function parseCreditCents(value) {
+  if (typeof value !== 'string' &&
+      (typeof value !== 'number' || !Number.isSafeInteger(Math.trunc(value)))) return null;
+  const text = String(value);
+  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(text);
+  if (!match || match[0] !== text) return null;
+  const [, whole, fraction = ''] = match;
+  return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0'));
+}
+
 async function submit(client, config, state, maxCredits) {
   const quote = await client.request('/video-tools/translate/quote', config);
-  if (!Number.isSafeInteger(quote.credits) || quote.credits < 0) throw new Error('TRANSLATION_QUOTE_INVALID');
-  if (quote.credits > maxCredits) throw new Error('TRANSLATION_QUOTE_EXCEEDS_APPROVAL');
+  const quotedCents = parseCreditCents(quote?.creditsExact ?? quote?.credits);
+  if (quotedCents === null) throw new Error('TRANSLATION_QUOTE_INVALID');
+  if (quotedCents > parseCreditCents(maxCredits)) throw new Error('TRANSLATION_QUOTE_EXCEEDS_APPROVAL');
   const pending = { config, maxCredits, startedAt: new Date().toISOString(), status: 'submission-unconfirmed' };
   await writeFile(state, JSON.stringify(pending), { flag: 'wx', mode: 0o600 });
   let job;
@@ -197,8 +208,10 @@ async function main() {
       result = await client.request('/video-tools/translate/quote', await configuration(values.config));
       break;
     case 'submit': {
-      const maxCredits = Number(values['max-credits']);
-      if (!values.state || !/^\d+$/.test(values['max-credits'] ?? '') || !Number.isSafeInteger(maxCredits))
+      const rawMaxCredits = values['max-credits'];
+      const maxCreditCents = parseCreditCents(rawMaxCredits);
+      const maxCredits = Number(rawMaxCredits);
+      if (!values.state || maxCreditCents === null || parseCreditCents(maxCredits) !== maxCreditCents)
         throw new Error('STATE_AND_APPROVED_MAX_CREDITS_REQUIRED');
       result = await submit(client, await configuration(values.config), values.state, maxCredits);
       break;

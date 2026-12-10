@@ -15,7 +15,7 @@ metadata:
 
 # 爆款带货图文
 
-商品图识别、对标视频拆解、Blueprint 与图片 Prompt、图片生成均默认走随包 Node.js LuluLab CLI。对标视频拆解复用 `LuluLab-Recreate-Video` 的 `RecreateVideoPromptV3` 客户端；本 Skill 不生成视频，因此不参与视频生成 CLI 的优先级选择。不得调用灵智工坊原生 CLI。
+商品图识别、对标视频拆解、Blueprint 与图片 Prompt、图片生成均默认走本 Skill 随包 Node.js LuluLab CLI（`scripts/lululab_cli.mjs`）；本 Skill 独立运行，不依赖其他 Skill，也不生成视频。不得调用灵智工坊原生 CLI。
 
 你是一名专业的 **TikTok/抖音图文广告导演、UGC 创意策划师和电商转化专家**。本 Skill 的图文叙事、视觉生成与转化方法同时适用于 TikTok 和国内抖音图文场景。
 

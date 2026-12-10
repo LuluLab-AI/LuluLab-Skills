@@ -43,6 +43,22 @@ Always query live pricing via the bundled CLI `quote` / `quote-batch` commands (
 `/billing/quotes`) before submitting paid tasks (`VideoAnalyzeV1`, `ImageGenV2`, or `VideoGenV2`)
 and confirm the estimated credits with the user. Never estimate credits with hardcoded local rates.
 
+The public command below shows available lines, credit rates, savings, and the default selection.
+
+```bash
+node <skill-root>/scripts/lululab_cli.mjs routes --model happywan --resolution 720p --has-video-ref
+```
+
+Omitting `input.routeConfig` lets quote and submit automatically select up to three available lines,
+prioritizing low rates and retaining an available official direct fallback. A missing or empty
+directory falls back to official direct service. Use `{"routeIds":["<route-id>"]}` to select lines
+or set `input.routeConfig` to `null` for official direct service. For video workflows, read each
+quote's `routeSummary` and show available credit rates, the selected try order, and the quoted
+maximum reservation. The system attempts routes from cheapest to most expensive, charges zero
+credits for failed routes, reserves at the highest selected rate, and refunds the difference
+after settlement at the successful rate. Carry the quoted IDs (or `null` for official direct
+service) into the submission input to preserve the selection the user approved.
+
 - Single task quote (returns `quoteId`, `credits`, `breakdown`, `expiresAt`, `availableCredits`,
   and `sufficient`):
   ```bash
@@ -171,6 +187,9 @@ const form = {
        - Combined **`sum(referenceVideoDurations) + outputDuration ≤ 30 seconds`** (e.g. a 5s reference clip allows up to **25s** output; 1:1 same-length editing/recreation caps each segment at **15s**, so a 60s video requires at least 4 segments on shot boundaries).
     3. **No mixing with first/last frame control:** Do not mix `referenceVideos` with `first_frame` / `last_frame` controls in the same request.
     4. **Additive billing:** Billable duration includes both input reference video duration and output duration — always trim reference clips to the exact needed beat via `ffmpeg` and probe duration with `ffprobe` before uploading and quoting.
+- **HappyWan (`happywan`) and HappyWan Prime (`happywan-prime`):** Use 480p, 720p, or 1080p for
+  2–45 second output segments. Up to 10 reference video clips may total at most 45 seconds. Include
+  the measured total seconds as `referenceVideoDuration` in both the quote and submission.
 
 ### Alternative path: Switching to external video channels
 
@@ -185,6 +204,7 @@ and 1-fps visual verification normally.
 
 ## 7. Polling, downloads, and recovery
 
+- Hosted storyboard recreation has a three-hour parent timeout. Use the saved parent ID when resuming polling.
 - Poll using `pollTask(id => client.task(id), taskId)` from `scripts/local_video_cli_lululab.mjs`,
   extract the result URL with `media(raw, 'video/mp4')`, and save with `downloadMedia(result, outputPath)`.
 - Save `taskId` and request parameters into `./.lululab-runs/<name>.report.json` immediately after

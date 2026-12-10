@@ -10,6 +10,8 @@
     {"id": "seedance-2", "label": "Seedance 2.0", "aspectRatios": ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"], "resolutions": ["720p", "480p"], "maxImages": 9, "maxAudios": 3, "audioNeedsVisual": true},
     {"id": "seedance-2-5", "label": "Seedance 2.5", "aspectRatios": ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"], "resolutions": ["720p", "480p", "1080p"], "maxImages": 30, "maxAudios": 10},
     {"id": "wan-3", "label": "Wan 3.0", "aspectRatios": ["9:16", "16:9", "1:1", "3:4", "4:3"], "resolutions": ["720p", "480p", "1080p"], "maxImages": 10, "maxAudios": 5, "total": 20},
+    {"id": "happywan", "label": "HappyWan", "aspectRatios": ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"], "resolutions": ["720p", "480p", "1080p"], "maxImages": 50, "maxAudios": 10, "total": 70},
+    {"id": "happywan-prime", "label": "HappyWan Prime", "aspectRatios": ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"], "resolutions": ["720p", "480p", "1080p"], "maxImages": 50, "maxAudios": 10, "total": 70},
     {"id": "minimax-h3", "label": "MiniMax H3", "aspectRatios": ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"], "resolutions": ["720p", "1440p"], "maxImages": 9, "maxAudios": 3, "total": 12},
     {"id": "grok-imagine-1-5-preview", "label": "Grok Imagine 1.5 Preview", "aspectRatios": ["16:9", "9:16", "1:1"], "resolutions": ["720p", "480p"], "maxImages": 7, "maxAudios": 0, "total": 7}
   ]

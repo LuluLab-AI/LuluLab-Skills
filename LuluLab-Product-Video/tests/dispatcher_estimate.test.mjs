@@ -10,19 +10,24 @@ test('estimate returns server pricing without quotes or task submission', async 
     const calls = [];
     const response = { credits: 123, version: 'test-rates', breakdown: [{ credits: 123 }] };
     const client = { async request(path, options) { calls.push({ path, ...options }); return response; } };
-    assert.deepEqual(await estimate(config, client, productVideoCapabilities), response);
+    const { credits, version, breakdown, routeSummary } = await estimate(config, client, productVideoCapabilities);
+    assert.deepEqual({ credits, version, breakdown }, response);
+    assert.equal(routeSummary?.selectionMode, 'fallback_official');
     assert.deepEqual(calls, [{ path: '/billing/estimates', method: 'POST', body: { items: estimateItems(buildPlan(config, productVideoCapabilities)) } }]);
   }
 });
 
 test('unavailable or invalid pricing never falls through to task submission', async () => {
-  for (const credits of [undefined, null, '123', -1, NaN, Infinity, 1.5]) {
+  for (const credits of [undefined, null, 'abc', -1, NaN, Infinity, 1.234]) {
     const calls = [];
     await assert.rejects(estimate(configs[0], { async request(path) { calls.push(path); return { credits }; } }, productVideoCapabilities), /valid credit total/);
     assert.deepEqual(calls, ['/billing/estimates']);
   }
   await assert.rejects(estimate(configs[0], { async request() { throw Error('pricing unavailable'); } }, productVideoCapabilities), /pricing unavailable/);
-  assert.equal((await estimate(configs[0], { async request() { return { credits: 0 }; } }, productVideoCapabilities)).credits, 0);
+  for (const credits of [0, 1.5, '123']) {
+    const result = await estimate(configs[0], { async request() { return { credits }; } }, productVideoCapabilities);
+    assert.equal(result.credits, credits);
+  }
 });
 
 test('batch estimate counts all videos once and one planning task', () => {

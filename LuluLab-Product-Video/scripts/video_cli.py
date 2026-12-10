@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import time
 import sys
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Sequence
 from urllib.parse import urlparse
@@ -543,8 +544,12 @@ def get_lululab_credit_balance() -> int | float:
         current = queue.pop(0)
         if isinstance(current, dict):
             balance = current.get("balance")
-            if isinstance(balance, (int, float)) and not isinstance(balance, bool):
-                return balance
+            if type(balance) in (int, float):
+                amount = Decimal(balance) if isinstance(balance, int) else Decimal(str(balance))
+                if amount.is_finite() and amount >= 0:
+                    fraction = format(amount, "f").partition(".")[2].rstrip("0")
+                    if len(fraction) <= 2:
+                        return balance
             queue.extend(item for item in current.values() if isinstance(item, (dict, list)))
         elif isinstance(current, list):
             queue.extend(item for item in current if isinstance(item, (dict, list)))

@@ -5,8 +5,9 @@ import { resolve, dirname, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { LuluLabClient, resolveApiKey, imageMimeType } from './lululab_cli.mjs';
-import { assertPlanBudget, quoteTaskBatch, validateBatchResponse } from './credit_batch.mjs';
+import { parseCreditCents, assertPlanBudget, quoteTaskBatch, validateBatchResponse } from './credit_batch.mjs';
 import { buildPlan, estimateItems, generationTasks, guid, record, refs, url, validateReferenceImage } from './product_video_workflow.mjs';
+import { lookupRouteSelection, resolveRouteSelection } from './video_routes.mjs';
 export { buildPlan, estimateItems, generationTasks } from './product_video_workflow.mjs';
 const SCHEMA = 'lululab.dispatcher.commerce.v1';
 const terminal = task => ['Succeeded', 'Failed', 'Cancelled'].includes(task?.status);
@@ -97,14 +98,41 @@ async function requestProductVideoGenerationTasks(plan, planning, baseUrl) {
   if (!Array.isArray(parsed?.tasks)) throw Error('Server returned invalid generation tasks.');
   return parsed.tasks.map(({ summary: _summary, ...task }) => task);
 }
+
+async function preparePlan(config, client, capabilities, baseUrl, includeSummary, previousPlan) {
+  if (config?.kind !== 'video') return { plan: buildPlan(config, capabilities) };
+  const { routeConfig: explicit, ...request } = config;
+  // Reuse the saved selection when resuming an automatically routed request.
+  const selection = explicit === undefined && previousPlan
+    ? previousPlan.config.routeConfig ?? null
+    : explicit;
+  let routeConfig, routeSummary;
+  if (selection === undefined || includeSummary) {
+    const catalog = capabilities ?? JSON.parse(await readFile(new URL('../capabilities.json', import.meta.url), 'utf8'));
+    const defaults = catalog.defaults;
+    const requestedModel = config.model || defaults.model;
+    const model = Object.hasOwn(catalog.aliases, requestedModel) ? catalog.aliases[requestedModel] : requestedModel;
+    const resolutions = catalog.models.find(item => item.id === model)?.resolutions ?? [];
+    const defaultResolution = resolutions.includes(defaults.resolution) ? defaults.resolution : resolutions[0];
+    ({ routeConfig, routeSummary } = await lookupRouteSelection(baseUrl ?? client?.base, {
+      model, resolution: config.resolution || defaultResolution || defaults.resolution,
+      fetchImpl: client?.fetch, includeSummary, duration: config.duration ?? defaults.duration, count: config.count ?? 1,
+    }, selection));
+  } else {
+    ({ routeConfig } = resolveRouteSelection([], selection));
+  }
+  if (routeConfig) request.routeConfig = routeConfig;
+  const plan = baseUrl ? await requestProductVideoPlan(request, baseUrl) : buildPlan(request, capabilities);
+  return { plan, routeSummary };
+}
+
 export async function submit(config, file, client, capabilities, baseUrl = client?.baseUrl) {
-  const plan = config?.kind === 'video' && baseUrl
-    ? await requestProductVideoPlan(config, baseUrl)
-    : buildPlan(config, capabilities);
-  const signature = createHash('sha256').update(JSON.stringify(plan)).digest('hex');
   return locked(file, async () => {
     let state = await load(file);
-    if (state && (state.schema !== SCHEMA || state.signature !== signature)) throw Error('State belongs to another request or legacy task.');
+    if (state && state.schema !== SCHEMA) throw Error('State belongs to another request or legacy task.');
+    const { plan } = await preparePlan(config, client, capabilities, baseUrl, false, state?.plan);
+    const signature = createHash('sha256').update(JSON.stringify(plan)).digest('hex');
+    if (state && state.signature !== signature) throw Error('State belongs to another request or legacy task.');
     state ??= { schema: SCHEMA, signature, plan, planning: {}, generations: [] };
     const items = Array.isArray(plan.estimateItems) ? plan.estimateItems : estimateItems(plan);
     if (!state.planning.task?.id && !state.planning.submissionUnknown) await assertPlanBudget(client, items);
@@ -145,13 +173,11 @@ export async function advance(file, client, approved = false, baseUrl = client?.
   });
 }
 export async function estimate(config, client, capabilities, baseUrl = client?.baseUrl) {
-  const plan = config?.kind === 'video' && baseUrl
-    ? await requestProductVideoPlan(config, baseUrl)
-    : buildPlan(config, capabilities);
+  const { plan, routeSummary } = await preparePlan(config, client, capabilities, baseUrl, true);
   const items = Array.isArray(plan.estimateItems) ? plan.estimateItems : estimateItems(plan);
   const result = await client.request('/billing/estimates', { method: 'POST', body: { items } });
-  if (!Number.isSafeInteger(result?.credits) || result.credits < 0) throw Error('Billing estimate has no valid credit total. Do not submit.');
-  return result;
+  if (parseCreditCents(result?.credits) === null) throw Error('Billing estimate has no valid credit total. Do not submit.');
+  return { ...result, ...(routeSummary ? { routeSummary } : {}) };
 }
 
 async function fetchCapabilities(baseUrl) {
@@ -164,21 +190,30 @@ async function fetchCapabilities(baseUrl) {
 
 export async function main(args = process.argv.slice(2)) {
   if (!args.length || args.includes('--help')) {
-    process.stdout.write('Dispatcher commerce: models; upload --file PATH --output asset.json [--mime-type audio/mpeg]; plan --config request.json; estimate --config request.json; submit --config request.json --state state.json --generation-approved; advance --state state.json --generation-approved; poll --state state.json; download --state state.json --output DIR\nmodels and plan read the public product video settings; poll only reads tasks; advance submits missing generation tasks under the original approval.\n'); return;
+    process.stdout.write('Dispatcher commerce: models; routes --model ID [--resolution 480p] [--has-video-ref]; upload --file PATH --output asset.json [--mime-type audio/mpeg]; plan --config request.json; estimate --config request.json; submit --config request.json --state state.json --generation-approved; advance --state state.json --generation-approved; poll --state state.json; download --state state.json --output DIR\nmodels, routes and plan read public video settings; poll only reads tasks; advance submits missing generation tasks under the original approval.\n'); return;
   }
-  const command = args[0], allowed = { models: [], upload: ['--file', '--output', '--mime-type'], plan: ['--config'], estimate: ['--config'], submit: ['--config', '--state', '--generation-approved'], advance: ['--state', '--generation-approved'], poll: ['--state'], download: ['--state', '--output'] };
+  const command = args[0], allowed = { models: [], routes: ['--model', '--resolution', '--has-video-ref'], upload: ['--file', '--output', '--mime-type'], plan: ['--config'], estimate: ['--config'], submit: ['--config', '--state', '--generation-approved'], advance: ['--state', '--generation-approved'], poll: ['--state'], download: ['--state', '--output'] };
   if (!allowed[command]) throw Error('Unknown command.');
   const flags = {};
   for (let i = 1; i < args.length; i++) {
     const flag = args[i];
     if (!allowed[command].includes(flag) || Object.hasOwn(flags, flag)) throw Error('Unknown or repeated flag.');
-    if (flag === '--generation-approved') flags[flag] = true;
+    if (flag === '--generation-approved' || flag === '--has-video-ref') flags[flag] = true;
     else { if (!args[i + 1] || args[i + 1].startsWith('--')) throw Error('Missing flag value.'); flags[flag] = args[++i]; }
   }
   const path = name => { if (!flags[name]) throw Error(`Missing ${name}.`); return resolve(flags[name]); };
   if (['submit', 'advance'].includes(command) && !flags['--generation-approved']) throw Error('Existing user authorization is required.');
   const config = ['plan', 'estimate', 'submit'].includes(command) ? JSON.parse(await readFile(path('--config'), 'utf8')) : null;
   const baseUrl = process.env.LULULAB_API_BASE_URL || 'https://customer.lululab.ai';
+  if (command === 'routes') {
+    if (!flags['--model']) throw Error('Missing --model.');
+    const { routeSummary } = await lookupRouteSelection(baseUrl, {
+      model: flags['--model'], resolution: flags['--resolution'] ?? '480p',
+      hasVideoRef: Boolean(flags['--has-video-ref']), includeSummary: true,
+    });
+    process.stdout.write(JSON.stringify(routeSummary, null, 2) + '\n');
+    return;
+  }
   const capabilities = command === 'models' ? await fetchCapabilities(baseUrl) : undefined;
   if (command === 'models' || command === 'plan') {
     const result = command === 'models'

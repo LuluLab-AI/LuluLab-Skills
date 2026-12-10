@@ -9,6 +9,7 @@ import { pipeline } from 'node:stream/promises';
 import { setTimeout as pause } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { resolveApiKey } from './lululab_cli.mjs';
+import { creditCentsToNumber, formatCreditCents, parseCreditCents } from './credit_batch.mjs';
 
 const KIND = 'enhance';
 const CHUNK_BYTES = 8 * 1024 * 1024;
@@ -177,11 +178,15 @@ export async function main(args = process.argv.slice(2)) {
   if (command === 'submit') {
     const config = parseConfig(JSON.parse(await readFile(resolve(flags['--config']), 'utf8')));
     const stateFile = resolve(flags['--state']);
-    const maxCredits = Number(flags['--max-credits']);
-    if (!Number.isSafeInteger(maxCredits) || maxCredits < 0) throw new Error('Valid --max-credits is required.');
+    const maxCreditCents = parseCreditCents(flags['--max-credits']);
+    if (maxCreditCents === null) throw new Error('Valid --max-credits is required.');
+    const maxCredits = creditCentsToNumber(maxCreditCents);
     const quote = await client.request(`/video-tools/${KIND}/quote`, config);
-    if (!Number.isSafeInteger(quote?.credits) || quote.credits < 0) throw new Error('Invalid quote response.');
-    if (quote.credits > maxCredits) throw new Error(`Quote (${quote.credits}) exceeds approved maxCredits (${maxCredits}).`);
+    const quotedCents = parseCreditCents(quote?.creditsExact ?? quote?.credits);
+    if (quotedCents === null) throw new Error('Invalid quote response.');
+    if (quotedCents > maxCreditCents) {
+      throw new Error(`Quote (${formatCreditCents(quotedCents)}) exceeds approved maxCredits (${maxCredits}).`);
+    }
     await mkdir(dirname(stateFile), { recursive: true });
     const pending = { kind: KIND, config, maxCredits, startedAt: new Date().toISOString(), status: 'submission-unconfirmed' };
     await writeFile(stateFile, JSON.stringify(pending, null, 2) + '\n', { flag: 'wx', mode: 0o600 });

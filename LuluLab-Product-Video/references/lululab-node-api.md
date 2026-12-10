@@ -7,7 +7,7 @@
 | `upload <file>` | `POST /uploads` | 获取 `presignedUrl`、`location`、`mimeType`；按服务端允许的方法及 Content-Type 向预签名地址发送文件字节，不传 LuluLab Authorization；完成后返回 `{url: location, mimeType}`，其中 PNG/JPEG/GIF/WebP 的媒体 mimeType 由文件头识别，不能沿用存储接口的通用二进制类型；未识别的格式保留接口返回值 |
 | `task submit --workflow-id <id> --input <JSON>` | `POST /tasks` | 请求体 `{workflowId, input}`；返回 `WorkflowTaskModel`，记录 `id` |
 | `task fetch --id <id>` | `GET /tasks/{id}` | 原任务状态与 `output`；成功下载只读取 output，避免误用 input 里的参考图地址 |
-| `user --credits` | `GET /credits?page=N&pageSize=100` | 按 `total/items` 分页，汇总全部账户 `creditsBalance`，输出 `{balance}`；支持整数或字符串，拒绝精度溢出 |
+| `user --credits` | `GET /credits?page=N&pageSize=100` | 按 `total/items` 分页，优先使用 `creditsBalanceExact` 汇总账户余额，兼容 `creditsBalance`，输出 `{balance}`；接受最多两位小数的数字或字符串，输出数值精度溢出时报错 |
 
 鉴权使用 API 文档的 `UserKey`：`Authorization: <原始 API Key>`。优先 `LULULAB_API_KEY`，兼容旧环境变量 `LINGZHI_API_KEY`、`LZSTUDIO_API_KEY` 与 `~/.ugc-product-video/config.json` 的 `apiKey`。不把凭证写入参数、任务文件、回复或日志。检测命令帮助不读取凭证，不访问接口。
 

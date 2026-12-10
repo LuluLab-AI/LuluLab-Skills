@@ -11,6 +11,7 @@ import shutil
 import stat
 import subprocess
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 
@@ -21,6 +22,16 @@ CLI = Path(__file__).resolve().with_name("lululab_cli.mjs")
 
 class CredentialError(RuntimeError):
     pass
+
+
+def parse_credit_balance(value: object) -> Decimal | None:
+    if type(value) not in (int, float):
+        return None
+    amount = Decimal(value) if isinstance(value, int) else Decimal(str(value))
+    if not amount.is_finite() or amount < 0:
+        return None
+    fraction = format(amount, "f").partition(".")[2].rstrip("0")
+    return amount if len(fraction) <= 2 else None
 
 
 def config_path(value: str | None = None) -> Path:
@@ -92,7 +103,7 @@ def validate_api_key(key: str, *, node: str | None = None, timeout: float = 30) 
         data = json.loads(result.stdout)
     except ValueError:
         raise CredentialError("LuluLab 返回无法验证的账户响应。") from None
-    if not isinstance(data, dict) or type(data.get("balance")) is not int:
+    if not isinstance(data, dict) or parse_credit_balance(data.get("balance")) is None:
         raise CredentialError("LuluLab 返回无法验证的账户响应。")
 
 

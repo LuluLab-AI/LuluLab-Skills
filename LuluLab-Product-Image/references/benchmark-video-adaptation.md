@@ -2,11 +2,9 @@
 
 ## 服务门禁与单次提交
 
-复用兄弟 Skill `LuluLab-Recreate-Video` 的 `scripts/server_video_analysis.py`，只调用 `RecreateVideoPromptV3`。运行前完整读取该 Skill 的 `references/server_video_analysis.md`。先完成本 Skill 的 LuluLab Key 预检，再通过已安装的最新版 `LuluLab-Recreate-Video` 提交 `RecreateVideoPromptV3`；该兄弟 Skill 使用随包 Node.js LuluLab CLI，视频上传和任务恢复遵循其现行文档。缺少 Key 时停止并提示用户配置，不能上传视频。
+先完成本 Skill 的 LuluLab Key 预检（`scripts/check_lululab_api_key.py check`），再直接使用本 Skill 随包 Node.js LuluLab CLI（`scripts/lululab_cli.mjs`）上传对标视频并调用 `RecreateVideoPromptV3` 完成拆解；本 Skill 保持独立运行，不依赖任何其他 Skill。缺少 Key 时停止并提示用户配置，不能上传视频。
 
-保留同一 manifest 的排他锁、preparing_submission、taskId 原子 receipt 与 `--resume-task-id`。状态未知或没有 taskId 时停止核查，禁止猜测未提交并再次上传或提交。错误信息脱敏。
-
-`scripts/benchmark_video_analysis.py` 是轻量转发器，不复制视频生成 manifest。它把参数交给现有、经过验证的服务端拆解脚本。
+保留同一任务的状态记录与 taskId 恢复机制；状态未知或没有 taskId 时停止核查，禁止猜测未提交并再次上传或提交。错误信息脱敏。
 
 ## 读取重点
 

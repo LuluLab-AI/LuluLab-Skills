@@ -2,12 +2,45 @@
 /** LuluLab API v1 client. Node.js >=20; no external packages. */
 import { readFile } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
-import { quoteForms, quoteTaskBatch, validateBatchResponse } from './credit_batch.mjs';
+import { creditCentsToNumber, parseCreditCents, quoteForms, quoteTaskBatch, validateBatchResponse } from './credit_batch.mjs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { normalizeModel } from './model_capabilities.mjs';
+import { lookupRouteSelection } from './video_routes.mjs';
 
 export class LuluLabError extends Error {}
+
+const routedWorkflows = new Set([
+  'VideoGenV2', 'VideoCreationV1', 'StoryboardRecreationV1', 'ElementReplacementV1',
+]);
+
+async function withVideoRoutes(client, form, includeSummary = false) {
+  const { workflowId, input } = form ?? {};
+  if (!routedWorkflows.has(workflowId) || !input || typeof input !== 'object' || Array.isArray(input)) {
+    return { form };
+  }
+  const { routeConfig: explicit, ...taskInput } = input;
+  const model = input.model ?? input.settings?.videoModel;
+  const hasVideoRef = workflowId === 'ElementReplacementV1'
+    || (workflowId !== 'StoryboardRecreationV1' && Array.isArray(input.referenceVideos) && input.referenceVideos.length > 0);
+  const { routeConfig, routeSummary } = await lookupRouteSelection(client.base, {
+    model: model ? normalizeModel(model) : undefined,
+    resolution: input.resolution ?? input.settings?.resolution ?? '720p',
+    hasVideoRef, fetchImpl: client.fetch, includeSummary,
+    duration: input.duration ?? input.userConfig?.targetDuration ?? null,
+    count: input.videoCount ?? 1,
+  }, explicit);
+  if (routeConfig) taskInput.routeConfig = routeConfig;
+  return { form: { ...form, input: taskInput }, routeSummary };
+}
+
+async function routeBatch(client, forms, includeSummary = false) {
+  if (!Array.isArray(forms) || !forms.length || forms.length > 100) {
+    throw new LuluLabError('A batch requires 1 to 100 tasks.');
+  }
+  return Promise.all(forms.map(form => withVideoRoutes(client, form, includeSummary)));
+}
 
 // Media metadata is distinct from the Content-Type required by a signed upload.
 // Inspect bytes rather than trusting an extension or a generic storage MIME type.
@@ -24,6 +57,7 @@ export function imageMimeType(bytes) {
 }
 
 export const HELP = `LuluLab Node.js CLI (Node >=20)
+  node lululab_cli.mjs routes --model <id> [--resolution 720p] [--has-video-ref]
   node lululab_cli.mjs upload <file>
   node lululab_cli.mjs quote --workflow-id <id> --input <JSON>
   node lululab_cli.mjs quote-batch --input <JSON-array>
@@ -160,13 +194,22 @@ export class LuluLabClient {
   async quote(workflowId, input) {
     if (typeof workflowId !== 'string' || !workflowId.trim()) throw new LuluLabError('workflow ID 不能为空。');
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new LuluLabError('任务 input 必须是 JSON 对象。');
-    const result = await quoteForms(this, [{ workflowId: workflowId.trim(), input }]);
+    const result = await this.quoteBatch([{ workflowId: workflowId.trim(), input }]);
     return { ...result.quotes[0], availableCredits: result.availableCredits, sufficient: result.sufficient };
   }
 
   async quoteBatch(forms) {
     try {
-      return await quoteForms(this, forms);
+      const routed = await routeBatch(this, forms, true);
+      const result = await quoteForms(this, routed.map(item => item.form));
+      const routeSummary = routed.map(item => item.routeSummary ?? null);
+      if (routeSummary.some(Boolean)) {
+        result.routeSummary = routeSummary;
+        for (const [index, summary] of routeSummary.entries()) {
+          if (summary) result.quotes[index].routeSummary = summary;
+        }
+      }
+      return result;
     } catch (error) {
       if (error instanceof LuluLabError) throw error;
       throw new LuluLabError(error.message);
@@ -176,15 +219,17 @@ export class LuluLabClient {
   async submit(workflowId, input) {
     if (typeof workflowId !== 'string' || !workflowId.trim()) throw new LuluLabError('workflow ID 不能为空。');
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new LuluLabError('任务 input 必须是 JSON 对象。');
-    const result = await this.request('/tasks', { method: 'POST', body: { workflowId, input } });
+    const { form } = await withVideoRoutes(this, { workflowId: workflowId.trim(), input });
+    const result = await this.request('/tasks', { method: 'POST', body: form });
     if (typeof result?.id !== 'string' || !result.id.trim())
       throw new LuluLabError('提交响应缺少任务 ID；禁止自动重提。');
     return result;
   }
 
   async submitBatch(forms) {
+    const routed = await routeBatch(this, forms);
     try {
-      const quoted = await quoteTaskBatch(this, forms);
+      const quoted = await quoteTaskBatch(this, routed.map(item => item.form));
       const tasks = await this.request('/tasks/batch', { method: 'POST', body: quoted });
       return validateBatchResponse(tasks, forms.length);
     } catch (error) {
@@ -202,28 +247,27 @@ export class LuluLabClient {
   }
 
   async credits() {
-    let page = 1, seen = 0, balance = 0n;
+    let page = 1, seen = 0, balanceCents = 0n;
     for (;;) {
       const result = await this.request(`/credits?page=${page}&pageSize=100`);
       const total = Number(result.total);
       if (!Number.isSafeInteger(total) || total < 0 || !Array.isArray(result.items))
         throw new LuluLabError('积分响应缺少有效分页信息。');
       for (const account of result.items) {
-        const raw = account.creditsBalance;
-        if ((typeof raw !== 'string' && typeof raw !== 'number') ||
-            !/^-?(0|[1-9]\d*)$/.test(String(raw)) ||
-            (typeof raw === 'number' && !Number.isSafeInteger(raw)))
-          throw new LuluLabError('积分响应包含无效 creditsBalance。');
-        balance += BigInt(raw);
+        const cents = parseCreditCents(account?.creditsBalanceExact ?? account?.creditsBalance ?? account?.creditsAvailableExact ?? account?.creditsAvailable);
+        if (cents === null) throw new LuluLabError('积分响应包含无效 creditsBalance。');
+        balanceCents += cents;
       }
       seen += result.items.length;
       if (seen >= total) break;
       if (!result.items.length || page >= 10000) throw new LuluLabError('积分分页未完成。');
       page++;
     }
-    if (balance > BigInt(Number.MAX_SAFE_INTEGER) || balance < BigInt(Number.MIN_SAFE_INTEGER))
-      throw new LuluLabError('积分余额超过安全整数范围。');
-    return { balance: Number(balance) };
+    try {
+      return { balance: creditCentsToNumber(balanceCents) };
+    } catch {
+      throw new LuluLabError('积分余额超过可精确表示的范围。');
+    }
   }
 }
 
@@ -234,9 +278,21 @@ export async function main(args = process.argv.slice(2)) {
   }
   const option = name => {
     const index = args.indexOf(name);
-    if (index < 0 || !args[index + 1]) throw new LuluLabError(`缺少 ${name}。`);
+    if (index < 0 || !args[index + 1] || args[index + 1].startsWith('--')) throw new LuluLabError(`缺少 ${name}。`);
     return args[index + 1];
   };
+  const baseUrl = process.env.LULULAB_API_BASE_URL || 'https://customer.lululab.ai';
+  if (args.includes('--api-key')) throw new LuluLabError('请通过本机环境变量配置凭证。');
+  if (args[0] === 'routes') {
+    const { routeSummary } = await lookupRouteSelection(baseUrl, {
+      model: normalizeModel(option('--model')),
+      resolution: args.includes('--resolution') ? option('--resolution') : '720p',
+      hasVideoRef: args.includes('--has-video-ref'),
+      includeSummary: true,
+    });
+    process.stdout.write(`${JSON.stringify(routeSummary)}\n`);
+    return;
+  }
   // Validate commands before reading credentials or accessing the network.
   let action;
   if (args[0] === 'upload' && args.length === 2) action = client => client.upload(args[1]);
@@ -265,9 +321,7 @@ export async function main(args = process.argv.slice(2)) {
     try { input = JSON.parse(option('--input')); } catch { throw new LuluLabError('--input 必须是有效 JSON。'); }
     action = client => client.submit(workflow, input);
   } else throw new LuluLabError('未知命令；使用 --help 查看用法。');
-  if (args.includes('--api-key')) throw new LuluLabError('请通过本机环境变量配置凭证。');
-  const client = new LuluLabClient({ apiKey: await resolveApiKey(),
-    baseUrl: process.env.LULULAB_API_BASE_URL || 'https://customer.lululab.ai' });
+  const client = new LuluLabClient({ apiKey: await resolveApiKey(), baseUrl });
   process.stdout.write(`${JSON.stringify(await action(client))}\n`);
 }
 

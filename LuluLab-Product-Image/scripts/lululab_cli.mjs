@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /** LuluLab API v1 client. Node.js >=20; no external packages. */
 import { readFile } from 'node:fs/promises';
+import { creditCentsToNumber, parseCreditCents } from './credit_batch.mjs';
 import { quoteTaskBatch, validateBatchResponse } from './credit_batch.mjs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -193,28 +194,27 @@ export class LuluLabClient {
   }
 
   async credits() {
-    let page = 1, seen = 0, balance = 0n;
+    let page = 1, seen = 0, balanceCents = 0n;
     for (;;) {
       const result = await this.request(`/credits?page=${page}&pageSize=100`);
       const total = Number(result.total);
       if (!Number.isSafeInteger(total) || total < 0 || !Array.isArray(result.items))
         throw new LuluLabError('积分响应缺少有效分页信息。');
       for (const account of result.items) {
-        const raw = account.creditsBalance;
-        if ((typeof raw !== 'string' && typeof raw !== 'number') ||
-            !/^-?(0|[1-9]\d*)$/.test(String(raw)) ||
-            (typeof raw === 'number' && !Number.isSafeInteger(raw)))
-          throw new LuluLabError('积分响应包含无效 creditsBalance。');
-        balance += BigInt(raw);
+        const cents = parseCreditCents(account?.creditsBalanceExact ?? account?.creditsBalance ?? account?.creditsAvailableExact ?? account?.creditsAvailable);
+        if (cents === null) throw new LuluLabError('积分响应包含无效 creditsBalance。');
+        balanceCents += cents;
       }
       seen += result.items.length;
       if (seen >= total) break;
       if (!result.items.length || page >= 10000) throw new LuluLabError('积分分页未完成。');
       page++;
     }
-    if (balance > BigInt(Number.MAX_SAFE_INTEGER) || balance < BigInt(Number.MIN_SAFE_INTEGER))
-      throw new LuluLabError('积分余额超过安全整数范围。');
-    return { balance: Number(balance) };
+    try {
+      return { balance: creditCentsToNumber(balanceCents) };
+    } catch {
+      throw new LuluLabError('积分余额超过可精确表示的范围。');
+    }
   }
 }
 

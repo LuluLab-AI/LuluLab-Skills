@@ -1,13 +1,13 @@
 ---
 name: LuluLab-Product-Video
 slug: lululab-product-video
-version: 9.2.8
+version: 9.3.0
 displayName: LuluLab 批量带货视频
 summary: Create product sales videos with LuluLab Customer and Dispatcher workflows.
 homepage: https://github.com/LuluLab-AI/LuluLab-Product-Video
 description: 根据商品图生成带货视频，通过与前端一致的 SalesVideoPromptV3 和 VideoCreationV1 调度器任务完成策划、分段生成与拼接。
 metadata:
-  version: "9.2.8"
+  version: "9.3.0"
 license: GPL-3.0-only
 ---
 
@@ -27,6 +27,8 @@ Default to 1 video; other defaults and supported models come from Customer's `/m
 
 Use model ID `seedance-2-5-flash` for both Seedance 2.5 Fast and Seedance 2.5 Flash. Follow the catalog for supported models, aspect ratios, resolutions, durations, and per-model reference asset limits. Present the configuration and server-side credit estimate before submission, covering both script planning and video generation. Re-quote and re-confirm whenever settings change or cost increases.
 
+HappyWan (`happywan`) and HappyWan Prime (`happywan-prime`) support 480p, 720p, and 1080p, up to 45 seconds per generated segment, and up to 50 reference images and 10 audio references, within the catalog's 70-asset total. When Smart Route is selected, show the available routes and credit rates, the selected try order, and the maximum credit reservation from the quote. Up to three routes are attempted from lowest to highest price. Failed routes charge zero credits. The system reserves at the highest selected rate, settles at the successful route's rate, and refunds the difference.
+
 ## Canvas execution
 
 Canvas uses the signed-in website session for auth, approval, and result sync. For a first proposal or after the user confirms creating a new proposal, call `prepare_canvas_product_video` with the product name, known selling points, target market, spoken language, creative type, and any explicitly requested specifications. Extract only grounded product facts. Customer passes the user's raw creative brief directly to the planner, preserving requested shots, demos, voice-over, and captions. Use verified image file IDs from the current turn for `creatorImageIds`; remaining images are treated as product photos. Ask first if asset roles are ambiguous. Canvas submits one video per proposal.
@@ -38,6 +40,8 @@ After planning completes, the canvas can display the actual prompt submitted to 
 ## 独立 Agent 执行
 
 独立版支持 1～20 条视频，成片时长 4～60 秒，具体规格受模型能力限制。独立版通过 Customer API 上传素材、提交策划与视频父任务、查询并下载结果。
+
+默认使用 Smart Route。预估和提交时自动选择最多 3 条可用线路，优先选择低价并保留可用的官方直连兜底。通过 `routes` 查看公开线路目录。可在请求中写入 `"routeConfig": {"routeIds": ["线路ID"]}` 指定线路，或写入 `"routeConfig": null` 仅走官方直连。查询不到可用线路时回退官方直连。
 
 请求示例（替换为实际上传结果）：
 
@@ -121,6 +125,8 @@ After planning completes, the canvas can display the actual prompt submitted to 
 
 配置表后必须用交互语言展示**预计消耗：{credits} 积分**（翻译标签，保留真实数值），再让用户确认开始。先对同一份 request.json 运行 `estimate --config request.json`，读取 `/billing/estimates` 返回的 `credits`、`breakdown` 和 `version`；展示总额及服务端提供的计费明细，不写死单价、不用余额差推算，也不把预估说成最终扣费。多套请求须分别估算并汇总，列明套数、每套数量和本轮总积分。
 
+从 `routeSummary` 展示可用线路、积分单价、节省比例及本次尝试顺序，并列出预估中的预冻结上限。说明失败线路 0 扣费，按所选线路最高单价预冻结，按实际成功线路结算并退回差额。把已报价的线路 ID（官方直连时用 `null`）写回要确认的请求，避免提交时重新选路改变报价。
+
 预估查询不创建生成任务，可在确认前上传素材、校验配置并查询。预估失败、缺少有效积分总额或计费范围不完整时，说明原因并暂停提交，不把未知写成 0 或仅提示“可能收费”后继续。用户修改配置时重新估算并展示；用户须明确确认最终配置与预计积分后，才能传入 `--generation-approved`。同一配置与已展示计费范围的后续正常阶段沿用确认，不增加重复确认。提交时仍按服务端实时报价结算；若报价规则变化导致预计总额上涨，先展示更新预估并重新确认。旧入口的新计费提交也须先提供实际范围的预估，无法可靠估算时暂停。
 
 确认文案示例（须翻译为交互语言，占位符必须替换为真实返回值）：“以上为本次配置，预计消耗 {credits} 积分，包含{计费步骤与数量}，实际按提交时服务端报价结算。回复 1 按当前配置和预计积分开始，回复 2 修改配置。”
@@ -135,6 +141,7 @@ After planning completes, the canvas can display the actual prompt submitted to 
 
 ```bash
 node <技能根目录>/scripts/dispatcher_commerce.mjs models
+node <技能根目录>/scripts/dispatcher_commerce.mjs routes --model happywan --resolution 480p
 node <技能根目录>/scripts/dispatcher_commerce.mjs upload --file <产品图路径> --output asset_01.json
 node <技能根目录>/scripts/dispatcher_commerce.mjs plan --config request.json
 node <技能根目录>/scripts/dispatcher_commerce.mjs estimate --config request.json
